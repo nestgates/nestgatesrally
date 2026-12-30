@@ -50,7 +50,7 @@ const events = (e) => {
 	else if (e.type === 'driftLost') hud.reward('Drift lost', .8);
 };
 const stepper = createStepper({
-	input: { throttle: 0, brake: 0, steer: 0, analog: false, drift: false, nitro: false, reset: false },
+	input: { throttle: 0, brake: 0, slide: false, steer: 0, analog: false, drift: false, nitro: false, reset: false },
 	step(dt, input) { was = pick(c); stepCar(c, auto ? bot(c) : input, dt, P, world); c.events.forEach(events); c.events.length = 0; },
 });
 

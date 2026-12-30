@@ -89,6 +89,30 @@ describe('burning', () => {
 	});
 });
 
+describe('a good drift with the bar nearly full', () => {
+	// the drift is judged by what it earned, the bar takes only what fits
+	for (const bar0 of [.5, .95, 1]) it(`at bar ${bar0.toFixed(2)}: the drift counts, gives its reward and its kick, and banks only what fits`, () => {
+		const w = testWorld([{ len: 60 }, { r: 70, angle: 300 }], { barrier: 1e9 }), c = createCar(w, { s: 50, v: 100*KMH, bar: bar0 });
+		let endT = null, good = null, kicked = false, overfill = 0, earned = 0;
+		run(c, w, P, 2, (car, t) => {
+			if (endT === null && t > 1.2 && !car.drifting) endT = t;
+			return { analog: true, throttle: 1, steer: t < 1.2 ? .6 : 0, drift: t < 1.2, nitro: endT !== null && t > endT + .2 };
+		}, (car) => {
+			overfill = Math.max(overfill, car.bar + car.pending - 1);
+			if (car.drifting) earned = car.earned;
+			for (const e of car.events) { if (e.type === 'goodDrift') good = { gain: e.gain, bar: car.bar }; if (e.type === 'driftBoost') kicked = true; }
+			car.events.length = 0;
+		});
+		expect(good).not.toBeNull();
+		expect(good.gain).toBeGreaterThan(.2); // judged by the earned amount, so the reward text is "Great drift"
+		expect(good.gain).toBeCloseTo(earned, 2);
+		expect(good.bar).toBeCloseTo(Math.min(1, bar0 + good.gain), 6); // only what fits
+		expect(overfill).toBeLessThan(1e-9); // the pending stripe never runs past the end of the bar
+		expect(kicked).toBe(true);
+		report[`good drift at bar ${bar0}: earned, bar after`] = [good.gain, good.bar];
+	});
+});
+
 describe('report', () => {
 	it('prints the measured values', () => { console.log('\nNitro:\n' + Object.entries(report).map(([k, v]) => `  ${k}: ${[v].flat().map((q) => q.toFixed(3)).join(', ')}`).join('\n')); });
 });

@@ -15,7 +15,7 @@ export function createDebugPanel(root) {
 			box.textContent = [
 				`Speed       ${Math.round(Math.abs(c.v)*3.6)} km/h${c.v < -.3 ? ' reverse' : ''}  gear ${info.show.gear}`,
 				`Drift       ${side(beta, '°')}  ${mode}${c.drifting ? `  ${c.driftTime.toFixed(1)} s` : ''}`,
-				`Nitro       ${Math.round(c.bar*100)} %  pending ${Math.round(c.pending*100)} %${c.burning ? '  burning' : ''}`,
+				`Nitro       ${Math.round(c.bar*100)} %  pending ${Math.round(c.pending*100)} %  earned ${Math.round(c.earned*100)} %${c.burning ? '  burning' : ''}`,
 				`Gain        ${c.gain.toFixed(2)} per s  bend factor ${c.bend.toFixed(2)}`,
 				`Surface     ${c.surface}  grip ${c.grip.toFixed(2)}${c.contact ? '  barrier' : ''}`,
 				`Slope       ${Math.abs(c.grade*100).toFixed(1)} % ${c.grade > .002 ? 'up' : c.grade < -.002 ? 'down' : ''}`,

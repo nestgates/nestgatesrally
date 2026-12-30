@@ -11,5 +11,5 @@ export default defineConfig({
 		viewport: { width: 1280, height: 720 },
 		launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
 	},
-	webServer: { command: 'npx vite --port 5179 --strictPort', url: 'http://localhost:5179', reuseExistingServer: true, timeout: 120000 },
+	webServer: { command: 'npx vite --port 5179 --strictPort --bypass-lock', url: 'http://localhost:5179', reuseExistingServer: true, timeout: 120000 },
 });

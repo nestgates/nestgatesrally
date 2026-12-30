@@ -89,7 +89,7 @@ describe('starting a drift', () => {
 	it('on dirt the drift button starts one above 45 km/h', () => {
 		expect(tryStart(50, { analog: true, throttle: 0, steer: .8, drift: true }, { grip: .7 })).toBe(true);
 	});
-	it('a quick brake tap while steering with throttle held starts a drift', () => {
+	it('on gamepad, a quick brake tap while steering with throttle held starts a drift', () => {
 		expect(tryStart(100, (c, t) => ({ analog: true, throttle: 1, steer: .8, brake: t > .1 && t < .2 ? 1 : 0 }))).toBe(true);
 	});
 	it('normal braking into a corner never starts a drift', () => {

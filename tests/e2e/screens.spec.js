@@ -35,11 +35,11 @@ test('the bot drives, nitro fires, and nothing errors', async ({ page }) => {
 	const s0 = await page.evaluate(() => window.nest.c.s);
 	await page.waitForTimeout(4000);
 	await page.evaluate(() => { window.nest.c.bar = 1; });
-	await page.keyboard.down('KeyW'); await page.keyboard.down('KeyN'); // taking over: throttle and nitro
+	await page.keyboard.down('KeyQ'); await page.keyboard.down('KeyN'); // taking over: throttle and nitro
 	await page.waitForTimeout(900);
 	await page.screenshot({ path: 'shots/nitro.png' });
 	const state = await page.evaluate(() => ({ s: window.nest.c.s, burning: window.nest.c.burning, power: window.nest.c.power, v: window.nest.c.v }));
-	await page.keyboard.up('KeyN'); await page.keyboard.up('KeyW');
+	await page.keyboard.up('KeyN'); await page.keyboard.up('KeyQ');
 	// frame time in this browser, for the record: headless software drawing, not a real graphics card
 	const ms = await page.evaluate(() => new Promise((done) => { const t = []; let last = performance.now(); const go = (n) => { t.push(n - last); last = n; t.length < 120 ? requestAnimationFrame(go) : done(t.slice(10).reduce((a, b) => a + b, 0)/(t.length - 10)); }; requestAnimationFrame(go); }));
 	console.log(`moved from metre ${s0.toFixed(0)} to ${state.s.toFixed(0)}, ${(state.v*3.6).toFixed(0)} km/h, nitro power ${state.power.toFixed(2)}, frame ${ms.toFixed(1)} ms in headless Chromium`);
@@ -61,12 +61,12 @@ test('no dash characters in visible text, with tuning and debug open', async ({ 
 	expect(bad).toEqual([]);
 });
 
-test('keyboard: throttle, a drift with Space, and throttle, steer and nitro held together', async ({ page }) => {
+test('keyboard extras: Q throttle, a drift with Space and D, then N nitro held with them', async ({ page }) => {
 	const bad = watch(page);
 	await page.goto('/?s=150');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
 	const state = () => page.evaluate(() => { const c = window.nest.c; return { v: c.v, drifting: c.drifting, peak: c.driftPeak*180/Math.PI, burning: c.burning, steer: c.steer, throttle: 0 }; });
-	await page.keyboard.down('KeyW'); await page.waitForTimeout(4000); // software drawing is slow: give it time
+	await page.keyboard.down('KeyQ'); await page.waitForTimeout(4000); // software drawing is slow: give it time
 	const moving = await state();
 	await page.evaluate(() => { window.nest.c.v = 30; }); // about 110 km/h, so the drift can start
 	await page.keyboard.down('KeyD'); await page.keyboard.down('Space'); await page.waitForTimeout(1200);
@@ -76,10 +76,27 @@ test('keyboard: throttle, a drift with Space, and throttle, steer and nitro held
 	await page.keyboard.down('KeyN'); await page.waitForTimeout(600);
 	const three = await state();
 	await page.screenshot({ path: 'shots/keyboardDrift.png' });
-	for (const k of ['KeyN', 'KeyD', 'KeyW']) await page.keyboard.up(k);
-	console.log(`keys: ${(moving.v*3.6).toFixed(0)} km/h after W, drift peak ${drift.peak.toFixed(0)}°, with W D N held: steer ${three.steer.toFixed(2)}, nitro ${three.burning}`);
+	for (const k of ['KeyN', 'KeyD', 'KeyQ']) await page.keyboard.up(k);
+	console.log(`keys: ${(moving.v*3.6).toFixed(0)} km/h after Q, drift peak ${drift.peak.toFixed(0)}°, with Q D N held: steer ${three.steer.toFixed(2)}, nitro ${three.burning}`);
 	expect(moving.v).toBeGreaterThan(2);
 	expect(drift.peak).toBeGreaterThan(10);
 	expect(three.burning).toBe(true); expect(three.steer).toBeGreaterThan(.9);
+	expect(bad).toEqual([]);
+});
+
+test('keyboard: Q, W, S and an arrow held together all register, and S drifts instead of braking', async ({ page }) => {
+	const bad = watch(page);
+	await page.goto('/?s=150');
+	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
+	await page.evaluate(() => { window.nest.c.v = 30; window.nest.c.bar = 1; }); // about 110 km/h with a full bar
+	for (const k of ['KeyQ', 'KeyW', 'KeyS', 'ArrowRight']) await page.keyboard.down(k);
+	await page.waitForTimeout(1500); // software drawing is slow: give the steps time to run
+	const st = await page.evaluate(() => { const { c, stepper } = window.nest, i = stepper.input; return { throttle: i.throttle, nitro: i.nitro, slide: i.slide, steerIn: i.steer, steer: c.steer, drifting: c.drifting, peak: c.driftPeak*180/Math.PI, burning: c.burning, keyBrake: c.keyBrake }; });
+	await page.screenshot({ path: 'shots/fourKeys.png' });
+	for (const k of ['ArrowRight', 'KeyS', 'KeyW', 'KeyQ']) await page.keyboard.up(k);
+	console.log(`Q W S and right held: throttle ${st.throttle}, nitro ${st.nitro}, S ${st.slide}, steer ${st.steer.toFixed(2)}, drifting ${st.drifting} (peak ${st.peak.toFixed(0)}°), burning ${st.burning}, S braking ${st.keyBrake}`);
+	expect(st).toMatchObject({ throttle: 1, nitro: true, slide: true, steerIn: 1, burning: true, keyBrake: 0 });
+	expect(st.steer).toBeGreaterThan(.9);
+	expect(st.peak).toBeGreaterThan(10);
 	expect(bad).toEqual([]);
 });

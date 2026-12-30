@@ -48,7 +48,7 @@ Treat the car as one body with two directions: where the nose points and where t
 
 1. Fixed step of 120 per second, independent of the picture. Interpolate for drawing. Cap catch up steps after a stall.
 2. **Grip driving:** movement follows the nose quickly. Steering is sharp at low speed and calmer at high speed.
-3. **Drift:** starts above about 60 km/h (45 on dirt) when the player steers and presses drift. Brake starts one only as a quick tap, under 0.2 s, while steering with throttle held. Normal braking into a corner never starts a drift. The nose swings into the corner and movement follows slowly. Steering now controls the drift angle and the path: about 10 degrees at full counter steer, 25 neutral, 40 full in, capped at 50, so it never spins out. The path turns with lateral grip f·A_lat/v, where f is about 0.45 at full counter steer, 0.70 neutral and 0.95 full in, blended smoothly and limited at low speed, so the three give clearly different radii.
+3. **Drift:** starts above about 60 km/h (45 on dirt) when the player steers and presses drift. On keyboard, S is the drift and brake key: with Q or W held, while steering above the drift minimum, it drifts and does not brake; in every other case it brakes, and at a standstill it reverses. Pressing S on a straight and then steering with Q or W held turns the braking into a drift. When a drift ends with S still down, S does not brake until it is pressed again or Q and W are both let go, so the car does not lurch out of the drift. Letting go of Q and W during a drift with S down ends the drift cleanly, then brakes. On gamepad, brake starts a drift only as a quick tap, under 0.2 s, while steering with throttle held. Normal braking into a corner never starts a drift. The nose swings into the corner and movement follows slowly. Steering now controls the drift angle and the path: about 10 degrees at full counter steer, 25 neutral, 40 full in, capped at 50, so it never spins out. The path turns with lateral grip f·A_lat/v, where f is about 0.45 at full counter steer, 0.70 neutral and 0.95 full in, blended smoothly and limited at low speed, so the three give clearly different radii.
 4. **Leaving a drift:** straighten up, or release drift with the steering centred. The car catches itself smoothly in about 0.3 s, with no snap and no sudden loss of speed. The nose returns to the path for about 70 percent of the angle and the path moves for about 30 percent (a slider). Leaving a 40 degree drift with the steering released turns the path by no more than 15 degrees.
 5. A drift costs a little speed (a slider) and never corners tighter than full grip on asphalt: f stays below 1. On dirt it may match grip. Following the clean line costs nothing. So drifting is a trade: lose a little now, earn nitro for later.
 6. **Dirt** makes drifts start easier and run longer, and cuts cornering grip by only about 5 percent. **Water** slows the car a little and throws spray. **Grass** slows it a lot, but never traps it.
@@ -62,7 +62,7 @@ Treat the car as one body with two directions: where the nose points and where t
 |---|---|
 | Full bar | 3 seconds of boost |
 | At the start line | One third full |
-| Drift | About 1 second of good drifting (30 degrees at 100 km/h) fills a quarter. Bigger angle and more speed fill faster, capped so one second of drift never earns more than one second of boost. Gain fades out where the road is nearly straight. It is held as pending gain, shown on the bar, and banks when the drift ends cleanly |
+| Drift | About 1 second of good drifting (30 degrees at 100 km/h) fills a quarter. Bigger angle and more speed fill faster, capped so one second of drift never earns more than one second of boost. Gain fades out where the road is nearly straight. It is held as pending gain, shown on the bar, and banks when the drift ends cleanly. The drift, its reward text and the release kick are judged by what it earned; the bar takes only what fits, so a good drift still counts with the bar nearly full |
 | Slipstream behind a rival | Slow fill |
 | Near miss with a rival or barrier at speed | Small bonus |
 | Clean lap without hitting a barrier | Fills one third |
@@ -151,16 +151,18 @@ The nitro bar is lime, glows when full and shows drift gain as it is earned. It 
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
-| Throttle and brake | W and S, or up and down | Triggers |
-| Steer | A and D, or left and right | Left stick |
-| Drift | Space | A |
-| **Nitro** | Shift, or N | Right bumper |
+| Throttle | Q, or up | Right trigger |
+| Brake | S, or down (it drifts instead when Q or W is held while steering at speed) | Left trigger |
+| Steer | Left and right, or A and D | Left stick |
+| Drift | S with Q or W held while steering, or Space | A, or a quick brake tap with throttle held |
+| **Nitro** | W, or N | Right bumper |
 | Camera | C | Y |
 | Put back on road | R | X |
 | Pause | Escape | Start |
 
-* On Windows, pressing Shift five times can open Sticky Keys. That is why N also fires nitro. Show both in the controls screen.
-* Some keyboards miss three keys at once. Test throttle, steer and nitro together.
+* Keys are read by physical position, so the layout is the same on every keyboard. Shift is not used: on Windows, pressing it five times can open Sticky Keys.
+* W does not accelerate by itself, only through nitro. Holding W still counts as "Q or W held" for the S key.
+* Some keyboards miss several keys at once. Test Q, W, S and an arrow held together.
 * Touch: steering on the left. Large nitro and drift buttons on the right, plus brake. Throttle is automatic. Targets at least 56 px, landscape. In portrait ask the player to turn the phone.
 * Cameras: chase, bonnet, and close behind. The camera follows smoothly, looks into the corner, and never goes through walls or hills.
 * Menus work with keyboard, gamepad and touch, with visible focus.
@@ -235,7 +237,7 @@ Test on real devices with me, fix, build, write a short README with credits. **P
 ## 12. Checks after every phase
 
 * Driving and race tests pass, and the build succeeds.
-* A Playwright run takes screenshots at metres 60, 430, 740, 1130, 1450 and 1650, with no console errors or shader warnings.
+* A Playwright run takes screenshots at metres 60, 430, 740, 1130, 1450 and 1650, with no console errors or shader warnings. One exception is accepted: Direct3D warning X4122 from the constant `UnpackDownscale` in three.js's own `packing.glsl`, which is inside three.js and harmless.
 * From phase 3 on, a whole lap is watched. Nothing blocks the road or the camera.
 * Measure frame time and say on which machine. Headless Chrome proves that it draws, not that it is fast.
 * Search visible text for dash characters.

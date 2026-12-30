@@ -14,8 +14,8 @@ export function createCar(world, { s = 90, d = 0, v = 0, bar = 1/3 } = {}) {
 		x, z, y: world.road.height(s), s, d, thN: th, thM: th, v, steer: 0, t: 0,
 		drifting: false, side: 0, driftTime: 0, entry: 0, centredT: 0, driftPeak: 0,
 		recovering: false, recT: 0, recBeta0: 0,
-		brakeWas: false, brakeStart: 0, tapOk: false, revT: 0,
-		bar, pending: 0, burning: false, power: 0, kickT: 0, lastGoodEnd: -1e9, nearT: 0, lastNear: -1e9, gain: 0, bend: 0,
+		brakeWas: false, brakeStart: 0, tapOk: false, revT: 0, slideLatch: false, driftWas: false, keyBrake: 0,
+		bar, pending: 0, earned: 0, burning: false, power: 0, kickT: 0, lastGoodEnd: -1e9, nearT: 0, lastNear: -1e9, gain: 0, bend: 0,
 		contact: false, scraping: false, hits: 0, pathRate: 0, accel: 0, grade: 0, surface: 'asphalt', grip: 1, resetT: 0, resetWas: false,
 		events: [],
 	};
@@ -37,20 +37,22 @@ function endDrift(c, P, clean) {
 	c.drifting = false;
 	const beta = wrapAngle(c.thN - c.thM);
 	c.recovering = true; c.recT = 0; c.recBeta0 = beta;
+	// the drift is judged by what it earned; the bar takes only what fits
 	if (clean) {
-		const good = c.driftTime >= .6 && c.pending >= .08;
-		c.bar = min(1, c.bar + c.pending);
-		if (good) { c.lastGoodEnd = c.t; c.events.push({ type: 'goodDrift', gain: c.pending }); }
-	} else if (c.pending > 0) c.events.push({ type: 'driftLost', gain: c.pending });
-	c.pending = 0;
+		const good = c.driftTime >= .6 && c.earned >= .08;
+		c.bar = min(1, c.bar + c.earned);
+		if (good) { c.lastGoodEnd = c.t; c.events.push({ type: 'goodDrift', gain: c.earned }); }
+	} else if (c.earned > 0) c.events.push({ type: 'driftLost', gain: c.earned });
+	c.pending = 0; c.earned = 0;
 }
 
 function placeOnRoad(c, world, s, v) {
 	const [x, , z] = world.road.at(s, 0), th = world.road.heading(s);
-	Object.assign(c, { x, z, s, d: 0, thN: th, thM: th, v, drifting: false, recovering: false, pending: 0, steer: 0 });
+	Object.assign(c, { x, z, s, d: 0, thN: th, thM: th, v, drifting: false, recovering: false, pending: 0, earned: 0, steer: 0 });
 }
 
-// input: { throttle 0..1, brake 0..1, steer -1..1 (right positive), analog: bool, drift, nitro, reset }
+// input: { throttle 0..1, brake 0..1, steer -1..1 (right positive), analog: bool, drift, nitro, reset, slide }
+// slide is the keyboard S key: it drifts or brakes, and which one depends on speed, so it is decided here
 export function stepCar(c, input, dt, P, world) {
 	const { road, surf } = world;
 	c.t += dt;
@@ -73,25 +75,35 @@ export function stepCar(c, input, dt, P, world) {
 	const aLs = P.aLat*(1 - P.dirtGripCut*clamp((1 - g)/.3)); // dirt cuts cornering grip by about 5 percent; grass more
 	let v = c.v; const av = abs(v);
 
-	// drift start: the drift button, or a quick brake tap with throttle held, while steering
+	// drift start: the drift button, the S key with Q or W held, or (gamepad) a quick brake tap with throttle held, while steering
 	let want = false;
+	const slide = !!input.slide, gas = T > .5 || nitroBtn;
+	const aim = input.analog ? u : target; // a pressed key counts as steering at once, not when its ramp gets there
 	const braking = B > .5;
 	if (braking && !c.brakeWas) { c.brakeStart = c.t; c.tapOk = T > .5; }
 	if (braking) c.tapOk &&= T > .5;
 	if (!braking && c.brakeWas && c.t - c.brakeStart < P.tapMax && c.tapOk && abs(u) > .25) want = true;
 	c.brakeWas = braking;
-	if (driftBtn && abs(u) > .25) want = true;
+	if (driftBtn && abs(aim) > .25) want = true;
+	if (slide && gas && abs(aim) > .25) want = true;
 	const vMin = mix(P.driftMin, P.driftMinDirt, dirt)*KMH;
 	if (want && !c.drifting && v > vMin && c.resetT <= 0) {
-		c.drifting = true; c.side = sign(u); c.driftTime = 0; c.entry = c.recovering ? 1 : 0; c.centredT = 0; c.pending = 0; c.recovering = false; c.driftPeak = 0;
+		c.drifting = true; c.side = sign(aim); c.driftTime = 0; c.entry = c.recovering ? 1 : 0; c.centredT = 0; c.pending = 0; c.earned = 0; c.recovering = false; c.driftPeak = 0;
 		c.events.push({ type: 'driftStart' });
 	}
 	if (c.drifting) {
 		// straighten up: a released key counts at once, not when its ramp reaches the middle
-		const centred = (input.analog ? abs(u) : abs(target)) < .15 && !driftBtn;
+		const centred = abs(aim) < .15 && !driftBtn;
 		c.centredT = centred ? c.centredT + dt : 0;
 		if (c.centredT >= P.endDelay || v < P.driftEnd*KMH) endDrift(c, P, true);
+		if (c.drifting && slide && !gas) endDrift(c, P, true); // Q and W let go with S down: a clean end, then the brake
 	}
+	// S brakes whenever it is not drifting. After a drift it waits for a fresh press, or for Q and W to be let go,
+	// so the car does not lurch on the way out of the drift
+	if (c.driftWas && !c.drifting && slide && gas) c.slideLatch = true;
+	if (!slide || !gas) c.slideLatch = false;
+	c.keyBrake = slide && !c.drifting && !c.slideLatch ? 1 : 0;
+	const Bf = max(B, c.keyBrake), Tq = c.keyBrake ? 0 : T; // when S brakes, it wins over Q
 
 	// yaw
 	const thR = road.heading(c.s);
@@ -142,7 +154,7 @@ export function stepCar(c, input, dt, P, world) {
 	c.power += ((c.burning ? 1 : 0) - c.power)*(1 - exp(-dt/(c.burning ? .08 : .25)));
 
 	// speed along the path
-	const b = c.power, Te = max(T, b);
+	const b = c.power, Te = max(Tq, b);
 	c.grade = road.grade(c.s)*cos(c.thM - thR);
 	const slope = 9.81*c.grade*P.hill;
 	let a = 0;
@@ -151,26 +163,26 @@ export function stepCar(c, input, dt, P, world) {
 		a += Te*P.accel*max(0, 1 - (v/vc)**P.powK);
 		a += b*P.nitroThrust*max(0, 1 - (v/P.vNitroTop)**4);
 		if (c.kickT > 0) { a += P.kick; c.kickT -= dt; }
-		if (B > 0 && v > .3) a -= P.brake*B;
+		if (Bf > 0 && v > .3) a -= P.brake*Bf;
 	} else {
-		if (T > 0) a += P.brake*T;
-		if (B > 0 && v > -8.3) a -= 6*B;
+		if (Tq > 0) a += P.brake*Tq;
+		if (Bf > 0 && v > -8.3) a -= 6*Bf;
 	}
 	a -= (1 - Te)*(P.coastA + P.coastB*v*v)*sign(v);
 	a -= (sf.grass*P.grassDrag + (sf.wet ? P.waterDrag : 0))*v;
 	if (c.drifting) a -= P.driftCost*abs(sin(beta))*v*mix(1, .5, dirt);
 	a -= slope;
 	// standing still: brakes and tyres hold the car, even on a slope; hold brake to reverse
-	if (abs(v) < .3 && T === 0 && b < .01) {
-		c.revT = B > .5 ? c.revT + dt : 0;
-		if (c.revT > .25) { v = max(-8.3, min(v, 0) - 6*B*dt); }
+	if (abs(v) < .3 && Tq === 0 && b < .01) {
+		c.revT = Bf > .5 && T === 0 ? c.revT + dt : 0; // Q and S together hold the car still
+		if (c.revT > .25) { v = max(-8.3, min(v, 0) - 6*Bf*dt); }
 		else if (abs(slope) < 6) { v = 0; a = 0; }
 		else v += a*dt;
 	} else {
 		c.revT = 0;
 		const was = v; v += a*dt;
-		if (was > 0 && v < 0 && T === 0) v = 0; // brakes stop the car, they do not reverse it
-		if (was < 0 && v > 0 && B === 0 && T > 0) v = max(v, 0);
+		if (was > 0 && v < 0 && Tq === 0) v = 0; // brakes stop the car, they do not reverse it
+		if (was < 0 && v > 0 && Bf === 0 && Tq > 0) v = max(v, 0);
 	}
 	c.accel = a;
 
@@ -214,7 +226,8 @@ export function stepCar(c, input, dt, P, world) {
 	// drift gain, held until the drift ends cleanly
 	c.bend = smoothstep(1/P.bendStraight, 1/P.bendFull, abs(road.curvature(c.s)));
 	c.gain = c.drifting ? nitroGainRate(P, beta/DEG, abs(v), c.bend) : 0;
-	if (c.drifting) c.pending = min(c.pending + c.gain*dt, 1 - c.bar);
+	if (c.drifting) { c.earned += c.gain*dt; c.pending = min(c.earned, 1 - c.bar); }
+	c.driftWas = c.drifting;
 
 	c.y = road.height(c.s) + .04*max(0, 1 - abs(c.d)/7);
 	return c;
