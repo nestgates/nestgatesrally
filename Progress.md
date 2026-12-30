@@ -5,7 +5,7 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 ## Where we are
 * Phase 1: done and approved at commit 8dea33a.
 * Phase 2: done (race logic 38e1534, browser race in the next commit, tag phase2).
-* Phase 3: next.
+* Phase 3: in progress (bee8121 and after).
 
 ## Locked driving reference (8dea33a), alone on the track, best flying lap
 | Driver | Lap | Must stay within |
@@ -40,6 +40,15 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 * Playwright starts its own Vite on port 5179 with --bypass-lock, so the owner's own dev server can keep running.
 * Debug panel now hidden by default (F2, or ?debug in the address). It covered the map.
 * Free drive (?s=metre, ?auto, ?shot) is kept for screenshots and checks: no lights, no rivals, no end.
+* Phase 3 was built zone by zone in one pass, not as one finished 200 m stretch first: the shared pieces (printed barriers, arrows, flags, billboards) are the standard and repeat round the lap. The lap pictures every 100 m are the check.
+* Logos: trimmed copies in public/logos (nWave, emblem, rally) made by scripts/trimLogos.js with Node's zlib. Only the empty transparent border is cut. brand/ is untouched.
+* Font: Montserrat is installed on this computer for this user only. Canvas text asks for Montserrat, then Segoe UI, then Arial. No font file was added (it would be a new dependency).
+* Barrier panels: 3.84 by 0.96 m printed faces, 1 m tall barrier body, face still at 9 m. Repeat: emblem, NEST Gates with the light icon, nestgates.site, NEST Gates, then two imigongo panels. Corner arrows replace them on the outside of every bend tighter than 62 m radius, from 14 m before to 6 m after.
+* Bends with arrows, kerbs and braking boards (150, 100, 50 on the outside) come from the curvature, so they follow the track file: 408, 488, 570, 752, 872, 978, 1044 (and boards only where the radius is under 56 m).
+* The chase camera stays within 8.3 m of the middle, inside the barriers: so it cannot enter the tunnel wall or the hills.
+* Engine quirk: R.matte multiplies by vertex colours, so plain three.js geometries need a white colour attribute (circuit.js white()), or they render black.
+* Speed on this computer's chip (Intel Graphics 0x7D67, Direct3D 11, 1280 by 720, 4 cars, frame cap off): the full route with live car reflections cost 21 to 24 ms on Medium. Fixes in order: lake water without transmission on Medium and Low (transmission draws the scene twice), no live reflections on Medium (2 extra scene renders a frame, about 7 ms), only trees within 34 m of the road cast shadows. Medium now 13.2 to 15.8 ms at metres 60, 430, 740, 1130, 1450. The brief's Medium reflection size 128 is therefore 0: an owner decision to revisit on faster hardware.
+* Frame time test: npx playwright test -c playwright.perf.config.js (opens a real browser window on the graphics chip). Results in shots/perf.json.
 
 ## Known problems
 * Direct3D warning X4122 inside three.js packing.glsl: accepted by the owner.

@@ -28,7 +28,15 @@ import { store } from './ui/store.js';
 
 const query = new URLSearchParams(location.search);
 const freeAt = query.has('s') ? Number(query.get('s')) : query.has('auto') || query.has('shot') ? 90 : null;
-const shot = query.has('shot'), full = query.has('full'), quality = ['low', 'medium', 'high'].includes(query.get('q')) ? query.get('q') : 'medium';
+const shot = query.has('shot'), quality = ['low', 'medium', 'high'].includes(query.get('q')) ? query.get('q') : 'medium';
+// brief section 9. full: the engine's whole picture (reflections, haze, rays, blur); otherwise the light route
+const QUALITY = {
+	high: { ratio: 1.5, shadow: 2048, mirror: 256, player: .02, rival: .035, full: true },
+	medium: { ratio: 1, shadow: 1024, mirror: 0, player: .025, rival: .035, full: true },
+	low: { ratio: 1, shadow: 1024, mirror: 0, player: .035, rival: .045, full: false },
+};
+const Q = { ...QUALITY[quality], ...(query.has('nomirror') ? { mirror: 0 } : {}) };
+const full = query.has('full') || (!query.has('light') && !shot && Q.full);
 let auto = query.has('auto');
 const ui = document.getElementById('ui'), loading = document.getElementById('loading');
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // let "Building the circuit" show first
@@ -36,9 +44,10 @@ await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // let 
 // renderer and the engine. The light route by default: no reflections or full screen passes
 const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance', antialias: true, preserveDrawingBuffer: shot });
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .3, 1600);
-const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); };
+const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize(); document.body.prepend(renderer.domElement);
-const race = R.createRace(renderer, scene, camera, { height: 27, turn: -72 });
+const race = R.createRace(renderer, scene, camera, { height: 27, turn: -72, shadowSize: Q.shadow, mirrorSize: Math.max(16, Q.mirror) });
+if (!full || !Q.mirror) { R.on.mirror.value = 0; carOn.mirror.value = 0; }
 if (!full) { for (const k of ['mirror', 'parallax', 'ripples', 'smoke', 'haze', 'rays', 'blur']) R.on[k].value = 0; carOn.mirror.value = 0; }
 
 const P = loadTuning();
@@ -46,8 +55,8 @@ const world = thousandHills();
 const logos = await loadLogos(), art = brandArt(logos, renderer);
 const circuit = buildCircuit(scene, art, world, { quality });
 const scenery = buildScenery(scene, art, circuit, { quality });
-const playerLook = buildPlayerCar(race, { logos }); // first: the player is the hero
-const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r, { logos }));
+const playerLook = buildPlayerCar(race, { logos, detail: Q.player }); // first: the player is the hero
+const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r, { logos, detail: Q.rival }));
 const ghostLook = buildGhost(scene, playerLook.car);
 for (const l of rivalLooks) l.car.visible = false;
 
@@ -155,17 +164,22 @@ const TUNNEL = ZONES.find((z) => z.name === 'Tunnel'), sky = scene.environmentIn
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a)*t;
 // for the browser console and the automated checks. run(): race time at full speed, the player driven by the auto driver
 const run = (seconds) => { if (!sim) return; sim.player.driver ??= autoDriver(); for (let i = 0; i < seconds*120 && !sim.done; i++) { for (const l of looks) l.was = pick(l.sim.c); sim.step(1/120, stepper.input); for (const e of sim.events) said(e); } stepper.resync(performance.now()); };
+const cpu = { steps: 0, sim: 0, draw: 0, frames: 0 }; // milliseconds spent in this loop, for the frame time checks
 // put the player at a metre (screenshots round the lap)
 const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, createCar(world, { s, d, v: 40/3.6 })); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
-window.nest = { teleport, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
+// all cars together near a metre, driving (frame time checks with four cars)
+const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: i % 2 ? 3 : -3, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
+window.nest = { cpu, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
 if (freeAt !== null) start('free'); else toMenu();
 renderer.setAnimationLoop((now) => {
+	const t0 = performance.now();
 	const dt = Math.min(.1, Math.max(.001, (now - last)/1000)); last = now;
 	const p = pad.poll();
 	if (p.values && p.changed && (!kb.held() || p.values.throttle || p.values.brake || p.values.steer)) { stopAuto(); stepper.push(now, (inp) => Object.assign(inp, p.values)); }
 	if (p.pressed.includes(9)) pause();
 	let steps = 0;
 	if (sim && !paused && !shot) steps = stepper.advance(now); else stepper.resync(now);
+	const t1 = performance.now();
 	const a = shot ? 1 : stepper.alpha;
 	if (sim) {
 		for (const l of looks) {
@@ -201,7 +215,9 @@ renderer.setAnimationLoop((now) => {
 	dark += (inTunnel - dark)*(1 - Math.exp(-dt/.3*3));
 	scene.environmentIntensity = sky*(1 - dark*.75); race.haze.value = haze + dark*.03;
 	race.update(paused || !sim ? 0 : dt);
+	const t2 = performance.now();
 	if (full) race.render(); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+	cpu.frames++; cpu.steps += steps; cpu.sim += t1 - t0; cpu.draw += performance.now() - t2;
 	if (frame++ === 1) { loading.hidden = true; window.nestLoaded = true; }
 	if (shot && frame === 12) window.nestShotReady = true;
 });

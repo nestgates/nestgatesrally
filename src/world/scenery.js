@@ -121,8 +121,14 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 	}
 	// a ring of trees on the far hills, cheap and far away
 	for (let i = 0; i < 160*dens; i++) { const a = rnd()*PI*2, r = 380 + rnd()*260, x = cos(a)*r, z = sin(a)*r; shadeSpots.push([x, circuit.height(x, z) - .5, z, rnd()*6, 1.3 + rnd()*.8]); }
-	eucSpots.forEach((sp, i) => { if (sp.length) group.add(R.copies(euc[i], sp)); });
-	if (shadeSpots.length) group.add(R.copies(shade, shadeSpots));
+	// only trees near the road cast shadows: far shadows cost frame time and nobody sees them
+	const cast = (model, spots) => {
+		const near = spots.filter(([x, , z]) => circuit.near(x, z).dist < 34), far = spots.filter((p) => !near.includes(p));
+		if (near.length) group.add(R.copies(model, near));
+		if (far.length) { const c = R.copies(model, far); c.traverse((o) => { o.castShadow = false; }); group.add(c); }
+	};
+	eucSpots.forEach((sp, i) => cast(euc[i], sp));
+	cast(shade, shadeSpots);
 
 	// tea: rows along the road on both sides of the tea fields, following the ground
 	const teaSpots = [], tea = zone('Tea fields');
@@ -168,7 +174,7 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 		const off = new T.Vector3(.5, 4.15, 0).applyAxisAngle(new T.Vector3(0, 1, 0), turn);
 		flagSpots[fi++ % 2].push([p.x + off.x, p.y + off.y, p.z + off.z, turn]);
 	}
-	group.add(R.copies(new T.Mesh(pole, poleMat), poleSpots));
+	const poles = R.copies(new T.Mesh(pole, poleMat), poleSpots); poles.traverse((o) => { o.castShadow = false; }); group.add(poles);
 	flagSpots.forEach((sp, i) => {
 		const front = new T.Mesh(flagGeo, flagMats[i]), back = new T.Mesh(flagGeo, flagMats[i]); back.rotation.y = PI; back.position.z = -.01;
 		const g = new T.Group(); g.add(front, back);

@@ -209,6 +209,9 @@ export function buildCircuit(scene, art, world, { quality = 'medium' } = {}) {
 	// the lake
 	const water = R.water({ width: LAKE.width, length: LAKE.length, color: 0x1f8a8a });
 	water.position.set(LAKE.x, LAKE.y, LAKE.z); group.add(water);
+	// see through water (transmission) makes three.js draw the whole scene a second time whenever the lake is in view.
+	// High keeps it; Medium and Low keep the engine's ripples on plain transparent water
+	if (quality !== 'high') Object.assign(water.material, { transmission: 0, transparent: true, opacity: .72, depthWrite: false, color: new T.Color(0x2c8f94) });
 	buildBarriers(road, art, bends, group);
 	buildKerbs(road, bends, group);
 	buildStartArch(road, art, group);
