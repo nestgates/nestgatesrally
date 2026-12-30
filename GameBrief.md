@@ -48,12 +48,12 @@ Treat the car as one body with two directions: where the nose points and where t
 
 1. Fixed step of 120 per second, independent of the picture. Interpolate for drawing. Cap catch up steps after a stall.
 2. **Grip driving:** movement follows the nose quickly. Steering is sharp at low speed and calmer at high speed.
-3. **Drift:** starts when the player steers and taps brake or drift above about 60 km/h. The nose swings into the corner and movement follows slowly. Steering now controls the drift angle. Aim for 20 to 40 degrees, capped near 50, so it never spins out.
-4. **Leaving a drift:** straighten up or release. The car catches itself smoothly in about 0.3 s, with no snap and no sudden loss of speed.
-5. A drift costs a little speed. Following the clean line costs none. So drifting is a trade: lose a little now, earn nitro for later.
-6. **Dirt** makes drifts start easier and run longer. **Water** slows the car a little and throws spray. **Grass** slows it a lot, but never traps it.
+3. **Drift:** starts above about 60 km/h (45 on dirt) when the player steers and presses drift. Brake starts one only as a quick tap, under 0.2 s, while steering with throttle held. Normal braking into a corner never starts a drift. The nose swings into the corner and movement follows slowly. Steering now controls the drift angle and the path: about 10 degrees at full counter steer, 25 neutral, 40 full in, capped at 50, so it never spins out. The path turns with lateral grip f·A_lat/v, where f is about 0.45 at full counter steer, 0.70 neutral and 0.95 full in, blended smoothly and limited at low speed, so the three give clearly different radii.
+4. **Leaving a drift:** straighten up, or release drift with the steering centred. The car catches itself smoothly in about 0.3 s, with no snap and no sudden loss of speed. The nose returns to the path for about 70 percent of the angle and the path moves for about 30 percent (a slider). Leaving a 40 degree drift with the steering released turns the path by no more than 15 degrees.
+5. A drift costs a little speed (a slider) and never corners tighter than full grip on asphalt: f stays below 1. On dirt it may match grip. Following the clean line costs nothing. So drifting is a trade: lose a little now, earn nitro for later.
+6. **Dirt** makes drifts start easier and run longer, and cuts cornering grip by only about 5 percent. **Water** slows the car a little and throws spray. **Grass** slows it a lot, but never traps it.
 7. Hills give weight: slightly slower up, faster down, and the car lies along the road.
-8. **Barriers forgive.** A glancing hit slides along with sparks and a small speed loss. A direct hit costs a lot of speed but turns the car back towards the road. No sticking, no flying.
+8. **Barriers forgive.** A glancing hit slides along with sparks and a small speed loss. A direct hit costs a lot of speed but turns the car back towards the road. No sticking, no flying. Speed kept on impact = max(0.25, cos α·(1 − 0.25·sin α)), where α is the angle between the path and the barrier. Barriers run continuously 9 m either side of the centre line, with a 2 m grass verge, until the circuit is reviewed.
 9. Wheels, body lean and suspension are animated from speed, steering and drift. They are for show and must not change the handling.
 
 ### Nitro
@@ -62,11 +62,11 @@ Treat the car as one body with two directions: where the nose points and where t
 |---|---|
 | Full bar | 3 seconds of boost |
 | At the start line | One third full |
-| Drift | About 1 second of good drifting fills a quarter. Bigger angle and more speed fill faster |
+| Drift | About 1 second of good drifting (30 degrees at 100 km/h) fills a quarter. Bigger angle and more speed fill faster, capped so one second of drift never earns more than one second of boost. Gain fades out where the road is nearly straight. It is held as pending gain, shown on the bar, and banks when the drift ends cleanly |
 | Slipstream behind a rival | Slow fill |
 | Near miss with a rival or barrier at speed | Small bonus |
 | Clean lap without hitting a barrier | Fills one third |
-| Hitting a barrier | Ends the current drift bonus. Never empties the bar |
+| Hitting a barrier | Ends the current drift and voids its pending gain. Never empties the bar |
 
 * Hold to burn, release to save. It needs at least 10 percent of the bar to start.
 * **Perfect start:** press throttle just as the lights go out for a short free boost.
@@ -86,6 +86,15 @@ Treat the car as one body with two directions: where the nose points and where t
 | Full steering at any speed for 10 s | Drift angle never passes 50 degrees |
 | Same inputs at 30 and 144 pictures per second | Same result, within one step |
 | Parked for 60 s on a slope | Does not move |
+| Leaving a 40 degree drift, steering released | Path turns no more than 15 degrees |
+| Drift at full counter, neutral and full in, at 80, 100 and 150 km/h | Three clearly different radii, none tighter than full grip on asphalt |
+| Real tightest bend, metre 940, on dirt | Report the speed it can be driven at, by grip and by drift |
+| One second of the best drift | Earns less than one second of boost |
+| Zigzag drifting on a straight | Earns almost nothing |
+| Braking normally into a corner | Never starts a drift |
+| Barrier at 10 degrees, and head on | About 6 % lost; 75 % lost, pointing back along the road |
+
+Same inputs at different picture rates match because keyboard input is timestamped and applied at the matching step. Gamepads are read once per picture, so for them it holds within one picture.
 
 A rough estimate gives an ideal lap near 39 to 40 seconds. A good human lap will probably be 44 to 52, so a race lasts about two and a half minutes. Correct this once the car can be driven. If two targets conflict, tell me instead of faking one.
 
@@ -203,10 +212,11 @@ Stop after each one. Do not continue until I say so.
 
 ### Phase 1: the car drives
 Grey boxes on the real circuit with real heights, surfaces and barriers. Handling, drift, nitro with its bar, simple flames, keyboard and gamepad, chase camera with nitro view change, a debug panel for speed, drift angle and nitro gain, live sliders for the main values, and tests.
+Nitro in Phase 1 comes from drifting, the drift release kick and barrier near misses. Slipstream, rival near misses, the perfect start and the clean lap bonus need rivals, lights and laps, so they arrive in Phase 2.
 **Done when:** the targets in section 4 pass, and driving alone on the grey track is already fun. I decide that by playing it.
 
 ### Phase 2: it is a race
-Rivals, start lights, checkpoints, laps, positions, results, restart, time trial with ghost, plain display.
+Rivals, start lights, checkpoints, laps, positions, results, restart, time trial with ghost, plain display. Turn on the slipstream, rival near miss, perfect start and clean lap nitro sources.
 **Done when:** 20 simulated races finish with no rival stuck, and I can win on Easy and lose on Hard.
 
 ### Phase 3: the look
