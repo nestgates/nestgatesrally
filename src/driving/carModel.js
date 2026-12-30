@@ -85,7 +85,9 @@ export function stepCar(c, input, dt, P, world) {
 		c.events.push({ type: 'driftStart' });
 	}
 	if (c.drifting) {
-		c.centredT = abs(u) < .15 && !driftBtn ? c.centredT + dt : 0;
+		// straighten up: a released key counts at once, not when its ramp reaches the middle
+		const centred = (input.analog ? abs(u) : abs(target)) < .15 && !driftBtn;
+		c.centredT = centred ? c.centredT + dt : 0;
 		if (c.centredT >= P.endDelay || v < P.driftEnd*KMH) endDrift(c, P, true);
 	}
 

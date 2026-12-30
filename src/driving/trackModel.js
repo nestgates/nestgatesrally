@@ -94,10 +94,11 @@ export function roadFromSamples(samples, length, { closed = true, width = 14 } =
 			if (d < q) { q = d; best = i; }
 		}
 		let s = best*step;
-		for (let it = 0; it < 2; it++) { // project onto the line at s, twice
+		for (let it = 0; it < 6; it++) { // project onto the line at s until it settles
 			const [cx, , cz] = at(s), th = heading(s), tx = cos(th), tz = sin(th);
-			s += (x - cx)*tx + (z - cz)*tz;
-			s = wrapS(s);
+			const ds = (x - cx)*tx + (z - cz)*tz;
+			s = wrapS(s + ds);
+			if (abs(ds) < 1e-4) break;
 		}
 		const [cx, , cz] = at(s), th = heading(s);
 		const d = -(x - cx)*sin(th) + (z - cz)*cos(th);
