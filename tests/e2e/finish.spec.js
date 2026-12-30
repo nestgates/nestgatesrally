@@ -127,3 +127,27 @@ test('touch: buttons drive the car, throttle is automatic', async ({ page }) => 
 	await noDashes(page);
 	expect(bad).toEqual([]);
 });
+
+test('gamepad in the menus: d pad moves the focus, A presses, B goes back', async ({ page }) => {
+	const bad = watch(page);
+	// a stand in pad: the test sets its buttons, the game reads it like a real one
+	await page.addInitScript(() => {
+		window.fakePad = { id: 'test pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+		navigator.getGamepads = () => [window.fakePad];
+	});
+	await page.goto('/?q=low');
+	await loaded(page);
+	const tap = (b) => page.evaluate((i) => new Promise((r) => { const q = window.fakePad.buttons[i]; q.pressed = true; q.value = 1; requestAnimationFrame(() => requestAnimationFrame(() => { q.pressed = false; q.value = 0; requestAnimationFrame(() => requestAnimationFrame(r)); })); }), b);
+	const focused = () => page.evaluate(() => document.activeElement?.dataset.mode ?? document.activeElement?.textContent);
+	expect(await focused()).toBe('normal');
+	await tap(13); expect(await focused()).toBe('hard');
+	await tap(12); await tap(12); expect(await focused()).toBe('easy');
+	await tap(13); await tap(13); await tap(13); await tap(13); expect(await focused()).toBe('settings');
+	await tap(0); await expect(page.locator('.settingsPanel')).toBeVisible();
+	await tap(1); await expect(page.locator('.titlePanel')).toBeVisible(); // B: back to the title
+	await tap(0); // A on Race on Normal: the controls card first
+	await expect(page.locator('.controlsCard')).toBeVisible();
+	await tap(0);
+	await page.waitForFunction(() => window.nest.sim?.state === 'countdown', null, { timeout: 30000 });
+	expect(bad).toEqual([]);
+});

@@ -14,16 +14,31 @@ export function createScreens(root) {
 	};
 	const close = () => { layer.hidden = true; layer.innerHTML = ''; current = null; };
 	const button = (parent, text, go, cls = '') => { const b = el('button', 'btn ' + cls, parent, text); b.type = 'button'; b.addEventListener('click', () => go()); return b; };
+	const move = (step) => {
+		const list = [...current.querySelectorAll('button:not([disabled]), input, select')]; if (!list.length) return false;
+		const i = list.indexOf(document.activeElement);
+		list[(i + step + list.length) % list.length].focus(); return true;
+	};
 	addEventListener('keydown', (e) => {
 		if (!current || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
-		const list = [...current.querySelectorAll('button:not([disabled]), input, select')]; if (!list.length) return;
-		const i = list.indexOf(document.activeElement), step = e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1;
 		if (document.activeElement?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
-		list[(i + step + list.length) % list.length].focus(); e.preventDefault(); e.stopPropagation();
+		if (move(e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1)) { e.preventDefault(); e.stopPropagation(); }
 	}, true);
 	return {
 		get open() { return current !== null; },
 		close, button, el, layer, show: open,
+		// standard gamepad buttons pressed this picture: 12 to 15 the d pad, 0 A, 1 B. Returns true for B (go back)
+		pad(pressed) {
+			if (!current) return false;
+			const a = document.activeElement, range = a?.type === 'range';
+			for (const b of pressed) {
+				if (b === 12) move(-1); else if (b === 13) move(1);
+				else if (b === 14 || b === 15) { if (range) { if (b === 14) a.stepDown(); else a.stepUp(); a.dispatchEvent(new Event('input', { bubbles: true })); } else move(b === 14 ? -1 : 1); }
+				else if (b === 0 && a?.tagName === 'BUTTON') a.click();
+				else if (b === 1) return true;
+			}
+			return false;
+		},
 		pause({ onResume, onRestart, onMenu }) {
 			open((p) => {
 				el('h2', '', p, 'Paused');

@@ -19,12 +19,12 @@ for (const q of LEVELS) test(`frame time, ${q}`, async ({ page }) => {
 		await page.waitForTimeout(800);
 		out.metres[m] = await page.evaluate(() => new Promise((done) => {
 			const t = [], c = window.nest.cpu; Object.assign(c, { steps: 0, sim: 0, draw: 0, frames: 0 }); let last = performance.now();
-			const go = (now) => { t.push(now - last); last = now; if (t.length < 200) requestAnimationFrame(go); else { const a = t.slice(20).sort((x, y) => x - y); done({ average: +(a.reduce((p, q) => p + q, 0)/a.length).toFixed(2), p95: +a[Math.floor(a.length*.95)].toFixed(2), simMs: +(c.sim/c.frames).toFixed(2), drawCallMs: +(c.draw/c.frames).toFixed(2), stepsPerFrame: +(c.steps/c.frames).toFixed(2), worst: +a[a.length - 1].toFixed(1) }); } };
+			const go = (now) => { t.push(now - last); last = now; if (t.length < 200) requestAnimationFrame(go); else { const a = t.slice(20).sort((x, y) => x - y); done({ average: +(a.reduce((p, q) => p + q, 0)/a.length).toFixed(2), p95: +a[Math.floor(a.length*.95)].toFixed(2), over25: +(a.filter((q) => q > 25).length/a.length*100).toFixed(1), simMs: +(c.sim/c.frames).toFixed(2), drawCallMs: +(c.draw/c.frames).toFixed(2), stepsPerFrame: +(c.steps/c.frames).toFixed(2), worst: +a[a.length - 1].toFixed(1) }); } };
 			requestAnimationFrame(go);
 		}));
 	}
 	out.errors = errors;
 	results[q] = out;
 	console.log(q, JSON.stringify(out));
-	mkdirSync('shots', { recursive: true }); writeFileSync('shots/perf.json', JSON.stringify(results, null, 1));
+	mkdirSync('shots', { recursive: true }); writeFileSync(process.env.VSYNC ? 'shots/perfVsync.json' : 'shots/perf.json', JSON.stringify(results, null, 1));
 });

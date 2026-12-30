@@ -68,6 +68,8 @@ addEventListener('resize', resize); resize(); document.body.prepend(renderer.dom
 const race = R.createRace(renderer, scene, camera, { height: 27, turn: -72, shadowSize: Q.shadow, mirrorSize: Math.max(16, Q.mirror) });
 if (!full || !Q.mirror) { R.on.mirror.value = 0; carOn.mirror.value = 0; }
 if (!full) { for (const k of ['mirror', 'parallax', 'ripples', 'smoke', 'haze', 'rays', 'blur']) R.on[k].value = 0; carOn.mirror.value = 0; }
+// ?off=ripples,haze and so on: switch single engine effects off, for speed probes
+for (const k of (query.get('off') ?? '').split(',')) if (k in R.on) R.on[k].value = 0;
 
 const P = loadTuning();
 if (store.get('assist') !== null) P.assist = store.get('assist');
@@ -251,7 +253,8 @@ renderer.setAnimationLoop((now) => {
 	const dt = Math.min(.1, Math.max(.001, (now - last)/1000)); last = now;
 	const p = pad.poll();
 	if (p.values && p.changed && (!kb.held() || p.values.throttle || p.values.brake || p.values.steer)) { stopAuto(); stepper.push(now, (inp) => Object.assign(inp, p.values)); }
-	if (p.pressed.includes(9)) pause();
+	if (screens.open && p.pressed.length) { if (screens.pad(p.pressed) || (p.pressed.includes(9) && paused)) { if (sim && paused) pause(false); else if (!sim || sim.done) toMenu(); } }
+	else if (p.pressed.includes(9)) pause();
 	let steps = 0;
 	if (sim && !paused && !shot && !frozen) steps = stepper.advance(now); else stepper.resync(now);
 	const t1 = performance.now();

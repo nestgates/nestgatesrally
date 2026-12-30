@@ -116,10 +116,10 @@ export function createEffects(scene, race, road, { reduced = false, smoke = true
 				}
 				// water: spray from all four wheels, more with speed
 				if (c.surface === 'water' && v > 4) {
-					for (const w of car.wheels) for (let n = count(60*min(1, v/30)*(it.player ? 1 : .5), dt, 6); n > 0; n--) {
+					for (const w of car.wheels) for (let n = count(60*min(1, v/30)*(it.player ? 1 : .3), dt, 6); n > 0; n--) {
 						w.getWorldPosition(v3); const side = (rnd() - .5)*6;
 						soft.emit({ x: v3.x, y: c.y + .15, z: v3.z, vx: cos(c.thM)*v*.5 - sin(c.thM)*side, vy: 2 + rnd()*3.5*min(1.4, v/22), vz: sin(c.thM)*v*.5 + cos(c.thM)*side, life: .7 + rnd()*.5, size: .22 + rnd()*.22, grow: .6, drag: .6, fall: 9, r: .9, g: .96, b: .98, a: .75, fade: 1 });
-						if (rnd() < .45) soft.emit({ x: v3.x, y: c.y + .3, z: v3.z, vx: cos(c.thM)*v*.4 + (rnd() - .5)*1.5, vy: 1 + rnd()*1.5, vz: sin(c.thM)*v*.4 + (rnd() - .5)*1.5, life: .9 + rnd()*.6, size: .8 + rnd()*.6, grow: 2.2, drag: 2, fall: .5, r: .93, g: .97, b: 1, a: .4, fade: 1.4 });
+						if (rnd() < (it.player ? .45 : .15)) soft.emit({ x: v3.x, y: c.y + .3, z: v3.z, vx: cos(c.thM)*v*.4 + (rnd() - .5)*1.5, vy: 1 + rnd()*1.5, vz: sin(c.thM)*v*.4 + (rnd() - .5)*1.5, life: .9 + rnd()*.6, size: .8 + rnd()*.6, grow: 2.2, drag: 2, fall: .5, r: .93, g: .97, b: 1, a: .4, fade: 1.4 });
 					}
 				}
 				// barrier contact: sparks every contact, many more in the outer barrier slowdown, and a scrape mark
