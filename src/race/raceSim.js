@@ -1,0 +1,212 @@
+// The race: grid, five lights, laps, checkpoints, positions, slipstream, contact between cars, catch up, finish.
+// Pure numbers, no three.js, so whole races run in tests. The browser feeds the player's input and draws the result.
+import { createCar, stepCar } from '../driving/carModel.js';
+import { wrapAngle, clamp, smoothstep } from '../driving/trackModel.js';
+import { START_METRE } from '../driving/world.js';
+import { racingLine, speedProfile } from './racingLine.js';
+import { createRival } from './rivalDriver.js';
+import { random } from './random.js';
+
+const { abs, min, max, hypot, cos, sin, atan2, sign, floor } = Math;
+const KMH = 1/3.6;
+
+// careful, balanced, brave. Tuned so a rival's best lap alone is Easy 49 to 53 s, Normal 44 to 47 s, Hard 40 to 42 s
+export const DIFFICULTY = {
+	easy: { skill: [.765, .785, .8], drift: [.2, .3, .4], nitro: [.25, .35, .45], errors: [.7, .6, .5], react: [.35, .65], catchUp: true },
+	normal: { skill: [.86, .88, .9], drift: [.45, .6, .8], nitro: [.45, .6, .8], errors: [.45, .35, .3], react: [.25, .45], catchUp: true },
+	hard: { skill: [.96, .975, .99], drift: [.75, .9, 1], nitro: [.8, .9, 1], errors: [.2, .12, .08], react: [.15, .3], catchUp: false },
+};
+export const RIVALS = [
+	{ name: 'Keza', number: 7, color: 0x2f5fa8, roof: 0x16243d, character: 'careful' },
+	{ name: 'Amani', number: 21, color: 0xc8462c, roof: 0x3a1a12, character: 'balanced' },
+	{ name: 'Ganza', number: 44, color: 0x3d8a5a, roof: 0x14301f, character: 'brave' },
+];
+export const CHECKPOINTS = 8;
+const LIGHT_GAP = 1, PERFECT = .3, SLIP_FILL = .045, NEAR_MISS = .04, CLEAN_LAP = 1/3, CAR_R = .98, CIRCLES = [-1.45, 0, 1.45];
+
+let cache = null; // the line and the profiles only depend on the road and the tuning
+function linesFor(world, P) {
+	if (cache && cache.world === world && cache.P === P) return cache;
+	const line = racingLine(world.road, P);
+	return cache = { world, P, line, profile: speedProfile(world.road, line, P, world.surf) };
+}
+
+// options: { mode: 'race' | 'trial', difficulty, laps, seed, playerDriver (for tests), ghost: best lap samples }
+// freeAt: free driving from that metre, no lights and no end (screenshots, ?s= and ?auto)
+export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', laps = 3, seed = 1, playerDriver = null, ghost = null, playerName = 'You', freeAt = null } = {}) {
+	const { road } = world, L = road.length, rnd = random(seed), D = DIFFICULTY[difficulty] ?? DIFFICULTY.normal;
+	const { line, profile } = linesFor(world, P);
+	// the grid: two by two behind the line, the player at the back on the right
+	const slots = [[START_METRE - 8, -2.8], [START_METRE - 14, 2.8], [START_METRE - 20, -2.8], [START_METRE - 26, 2.8]];
+	const cars = [];
+	const add = (who, slot) => {
+		const [s, d] = slot, c = createCar(world, { s, d, v: 0 });
+		const car = { ...who, c, slot, dist: s - START_METRE, lap: 0, nextCp: 1, lapStart: 0, lapTimes: [], best: null, finish: null, hitsAtLap: 0, wrongT: 0, wrongWay: false,
+			slipT: 0, slipping: false, near: {}, lastProgress: 0, stuckT: 0, react: 0, pressedAt: null, heldEarly: false, slowT: 0, contactT: {}, place: 0 };
+		cars.push(car); return car;
+	};
+	if (mode === 'race') RIVALS.forEach((r, i) => {
+		const car = add({ ...r, player: false }, slots[i]);
+		car.driver = createRival(world, line, profile, P, { skill: D.skill[i], drift: D.drift[i], nitro: D.nitro[i], errors: D.errors[i], seed: seed*31 + i*7 + 1 });
+		car.react = D.react[0] + rnd()*(D.react[1] - D.react[0]);
+	});
+	const player = add({ name: playerName, number: 1, player: true, driver: playerDriver }, freeAt !== null ? [freeAt, 0] : mode === 'race' ? slots[3] : [START_METRE - 8, 0]);
+	if (freeAt !== null) { player.c.v = 40/3.6; laps = 1e9; }
+	const sim = {
+		mode, difficulty, laps, cars, player, line, profile, events: [], t: 0, raceT: 0,
+		state: freeAt !== null ? 'racing' : 'countdown', lights: 0, goAt: 5*LIGHT_GAP + .5 + rnd()*1.0, finishedAt: null, done: false,
+		ghost, ghostSamples: [], record: [], recordNext: 0, catchUp: D.catchUp && mode === 'race',
+	};
+	const emit = (type, car, more) => sim.events.push({ type, car, ...more });
+
+	// progress round the lap, unwrapped: it goes down when driving backwards
+	const advance = (car, sWas) => {
+		let ds = car.c.s - sWas; if (ds < -L/2) ds += L; if (ds > L/2) ds -= L;
+		car.dist += ds;
+		const cpLen = L/CHECKPOINTS;
+		while (car.nextCp <= CHECKPOINTS && car.dist >= car.lap*L + car.nextCp*cpLen - (car.nextCp === CHECKPOINTS ? 0 : 0)) {
+			if (car.nextCp === CHECKPOINTS) { // the line, with every checkpoint passed in order: a lap
+				const time = sim.raceT - car.lapStart; car.lapTimes.push(time); car.lap++; car.nextCp = 1; car.lapStart = sim.raceT;
+				if (car.best === null || time < car.best) car.best = time;
+				const clean = car.c.hits === car.hitsAtLap; car.hitsAtLap = car.c.hits;
+				emit('lap', car, { time, lap: car.lap, best: car.best === time });
+				if (clean && mode === 'race' && car.lap < laps) { car.c.bar = min(1, car.c.bar + CLEAN_LAP); emit('cleanLap', car); }
+				if (car.player) lapDone(time);
+				if (car.lap >= laps && car.finish === null) { car.finish = sim.raceT; emit('finish', car, { place: cars.filter((q) => q.finish !== null).length }); }
+			} else car.nextCp++;
+		}
+	};
+	// time trial ghost: the player's position twenty times a second, the best lap kept
+	const lapDone = (time) => {
+		if (mode !== 'trial') return;
+		if (!sim.ghost || time < sim.ghost.time) { sim.ghost = { time, samples: sim.record }; emit('newGhost', player, { time }); }
+		sim.record = []; sim.recordNext = 0;
+	};
+	sim.ghostAt = (t) => {
+		const g = sim.ghost?.samples; if (!g?.length) return null;
+		const f = clamp(t*20, 0, g.length - 1), i = floor(f), a = g[i], b = g[min(i + 1, g.length - 1)], k = f - i;
+		return { x: a[0] + (b[0] - a[0])*k, y: a[1] + (b[1] - a[1])*k, z: a[2] + (b[2] - a[2])*k, th: a[3] + wrapAngle(b[3] - a[3])*k };
+	};
+
+	// cars that touch push each other apart softly: no spin, a little speed lost by both
+	const collide = () => {
+		for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+			const A = cars[i], B = cars[j], a = A.c, b = B.c;
+			if (abs(a.x - b.x) > 6 || abs(a.z - b.z) > 6) continue;
+			let nx = 0, nz = 0, deep = 0;
+			for (const oa of CIRCLES) for (const ob of CIRCLES) {
+				const ax = a.x + cos(a.thN)*oa, az = a.z + sin(a.thN)*oa, bx = b.x + cos(b.thN)*ob, bz = b.z + sin(b.thN)*ob;
+				const dx = ax - bx, dz = az - bz, dist = hypot(dx, dz), over = 2*CAR_R - dist;
+				if (over > 0) { nx += dx/max(dist, 1e-3)*over; nz += dz/max(dist, 1e-3)*over; deep = max(deep, over); }
+			}
+			if (deep <= 0) continue;
+			const k = hypot(nx, nz) || 1; nx /= k; nz /= k;
+			a.x += nx*deep/2; a.z += nz*deep/2; b.x -= nx*deep/2; b.z -= nz*deep/2;
+			const vax = cos(a.thM)*a.v, vaz = sin(a.thM)*a.v, vbx = cos(b.thM)*b.v, vbz = sin(b.thM)*b.v;
+			const rel = (vax - vbx)*nx + (vaz - vbz)*nz;
+			const key = j, was = A.contactT[key] ?? -1e9;
+			if (rel < 0) {
+				const jn = -1.2*rel/2; // equal cars, a soft bounce
+				setVel(a, vax + nx*jn, vaz + nz*jn, jn); setVel(b, vbx - nx*jn, vbz - nz*jn, jn);
+				if (sim.t - was > .5) { emit('carHit', A, { other: B, strength: -rel }); }
+			}
+			A.contactT[key] = sim.t;
+			for (const q of [A, B]) { const loc = road.locate(q.c.x, q.c.z, q.c.s); q.c.s = loc.s; q.c.d = loc.d; }
+		}
+	};
+	// a new velocity from a bump: the path turns a little, the nose keeps its angle to the path, both cars lose a bit
+	const setVel = (c, vx, vz, jn) => {
+		const speed = hypot(vx, vz)*(1 - min(.04, jn*.01)), dir = c.v >= 0 ? atan2(vz, vx) : atan2(-vz, -vx);
+		const turn = clamp(wrapAngle(dir - c.thM), -.06, .06);
+		c.thM = wrapAngle(c.thM + turn); c.thN = wrapAngle(c.thN + turn); c.v = sign(c.v || 1)*speed;
+	};
+
+	// how fast each rival may go: catch up help on Easy and Normal, never more than 4 percent, never in the last 300 m
+	const catchUpFor = (car) => {
+		if (!sim.catchUp || car.player) return 1;
+		if (laps*L - car.dist < 300) return 1;
+		const gap = car.dist - player.dist;
+		if (gap < -60) return 1 + .04*smoothstep(60, 250, -gap);
+		if (gap > 60) return 1 - .04*smoothstep(60, 250, gap);
+		return 1;
+	};
+
+	sim.step = (dt, playerInput = {}) => {
+		sim.t += dt; sim.events.length = 0;
+		if (sim.state === 'countdown') {
+			const lit = min(5, floor(sim.t/LIGHT_GAP));
+			if (lit !== sim.lights) { sim.lights = lit; emit('light', null, { lights: lit }); }
+			const pIn = player.driver ? player.driver(player.c, { dt }) : playerInput;
+			player.heldEarly = (pIn.throttle ?? 0) > .5 && sim.t > 4*LIGHT_GAP; // held while the last lights are on
+			if (sim.t >= sim.goAt) { sim.state = 'racing'; sim.lights = 0; emit('go'); for (const car of cars) car.lapStart = 0; if (player.heldEarly) { player.slowT = .9; emit('slowStart', player); } }
+			return;
+		}
+		sim.raceT += dt;
+		for (const car of cars) {
+			const { c } = car, sWas = c.s;
+			let input;
+			if (car.player && !(car.finish !== null && sim.mode === 'race')) input = player.driver ? player.driver(c, { dt }) : playerInput;
+			else {
+				car.driver ??= createRival(world, line, profile, P, { skill: .86, drift: .4, nitro: .3, errors: 0, seed: 99 }); // the player's car after the finish
+				const others = cars.filter((o) => o !== car).map((o) => o.c);
+				input = sim.raceT < car.react && !car.player ? { analog: true } : car.driver(c, { dt, others, catchUp: catchUpFor(car) });
+			}
+			// the start: pressed in time is a perfect start, held too early spins the wheels
+			if ((input.throttle ?? 0) > .5 && car.pressedAt === null) {
+				car.pressedAt = sim.raceT;
+				if (!car.heldEarly && car.pressedAt < PERFECT) { c.kickT = 1; emit('perfectStart', car); }
+			}
+			if (car.slowT > 0) { car.slowT -= dt; input = { ...input, throttle: (input.throttle ?? 0)*.35 }; }
+			stepCar(c, input, dt, P, world);
+			for (const e of c.events) emit(e.type, car, e);
+			c.events.length = 0;
+			advance(car, sWas);
+			// wrong way: moving against the road for a second
+			const back = cos(wrapAngle(c.thM - road.heading(c.s)))*sign(c.v) < -.2 && abs(c.v) > 2;
+			car.wrongT = back ? car.wrongT + dt : 0;
+			const wrong = car.wrongT > 1;
+			if (wrong !== car.wrongWay) { car.wrongWay = wrong; if (car.player) emit(wrong ? 'wrongWay' : 'rightWay', car); }
+			// stuck: no progress for a while
+			if (car.dist > car.lastProgress + 2) { car.lastProgress = car.dist; car.stuckT = 0; } else car.stuckT += dt;
+		}
+		collide();
+		// slipstream and near misses between cars
+		for (const A of cars) {
+			const a = A.c; let behind = false;
+			for (const B of cars) {
+				if (A === B) continue;
+				const b = B.c; let ds = b.s - a.s; if (ds > L/2) ds -= L; if (ds < -L/2) ds += L;
+				const dd = abs(b.d - a.d);
+				if (ds > 4 && ds < 30 && dd < 2 && a.v > 70*KMH) behind = true;
+				// near miss: passing a rival close, without touching
+				const side = sign(ds), was = A.near[B.number] ?? side;
+				if (side !== was && side < 0 && dd > 1.8 && dd < 3.2 && a.v > 100*KMH && sim.t - (A.contactT[cars.indexOf(B)] ?? B.contactT[cars.indexOf(A)] ?? -1e9) > 1 && mode === 'race') {
+					a.bar = min(1, a.bar + NEAR_MISS); emit('nearMissCar', A, { other: B });
+				}
+				A.near[B.number] = side;
+			}
+			A.slipT = behind ? A.slipT + dt : 0;
+			const slip = A.slipT > .5;
+			if (slip) a.bar = min(1, a.bar + SLIP_FILL*dt);
+			if (slip && !A.slipping) emit('slipstream', A);
+			A.slipping = slip;
+		}
+		// positions: finished cars by time, the rest by distance
+		const order = [...cars].sort((p, q) => (p.finish ?? 1e9) - (q.finish ?? 1e9) || q.dist - p.dist);
+		order.forEach((car, i) => { car.place = i + 1; });
+		// the ghost
+		if (mode === 'trial' && player.lap < laps) {
+			const lt = sim.raceT - player.lapStart;
+			if (lt >= sim.recordNext) { const c = player.c; sim.record.push([c.x, c.y, c.z, c.thN]); sim.recordNext += 1/20; }
+		}
+		// the end: everyone home, or 20 s after the player
+		if (player.finish !== null && sim.finishedAt === null) { sim.finishedAt = sim.raceT; emit('playerFinish', player, { place: player.place }); }
+		if (sim.finishedAt !== null && !sim.done && (cars.every((q) => q.finish !== null) || sim.raceT - sim.finishedAt > 20)) { sim.done = true; emit('done'); }
+	};
+	// results: unfinished cars get a time from their pace so far
+	sim.results = () => [...cars].map((car) => {
+		const total = car.finish ?? (car.dist > 0 ? sim.raceT*(laps*L)/car.dist : null);
+		return { name: car.name, number: car.number, player: car.player, time: total, estimated: car.finish === null, best: car.best, laps: car.lapTimes.slice() };
+	}).sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9)).map((r, i) => ({ ...r, place: i + 1 }));
+	return sim;
+}
