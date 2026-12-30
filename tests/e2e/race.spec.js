@@ -14,7 +14,7 @@ const loaded = (page) => page.waitForFunction(() => window.nest && window.nestLo
 
 test('menu, lights, race with rivals, pause, results', async ({ page }) => {
 	const bad = watch(page);
-	await page.goto('/');
+	await page.goto('/?q=low');
 	await loaded(page);
 	await expect(page.locator('.panel h1')).toHaveText('NEST Gates Rally');
 	await page.screenshot({ path: 'shots/menu.png' });
@@ -49,7 +49,7 @@ test('menu, lights, race with rivals, pause, results', async ({ page }) => {
 
 test('time trial: a ghost after one lap, saved for next time', async ({ page }) => {
 	const bad = watch(page);
-	await page.goto('/');
+	await page.goto('/?q=low');
 	await loaded(page);
 	await page.locator('button[data-mode=trial]').click();
 	await page.waitForFunction(() => window.nest.sim?.state === 'racing', null, { timeout: 60000 });

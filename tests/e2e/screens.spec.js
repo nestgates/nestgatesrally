@@ -6,6 +6,8 @@ const DASHES = /[\u002D\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/;
 // 'GPU stall due to ReadPixels'. A bare three.js cube with no engine and no game code logs the same
 // four notes (checked on 30 Dec 2026), so this one exact note is allowed. Everything else fails.
 const HEADLESS_NOTE = /GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/;
+// waits until the driving has run for this many seconds (software drawing runs slower than real time)
+const drive = (page, seconds) => page.evaluate((k) => { const t0 = window.nest.stepper.time; return new Promise((r) => { const go = () => (window.nest.stepper.time - t0 >= k ? r() : requestAnimationFrame(go)); go(); }); }, seconds);
 const watch = (page) => {
 	const bad = [];
 	page.on('console', (m) => {
@@ -30,7 +32,7 @@ for (const metre of [60, 430, 740, 1130, 1450, 1650]) {
 
 test('the bot drives, nitro fires, and nothing errors', async ({ page }) => {
 	const bad = watch(page);
-	await page.goto('/?auto&s=1300');
+	await page.goto('/?auto&s=1300&q=low');
 	await page.waitForFunction(() => window.nest && document.getElementById('loading').hidden, null, { timeout: 200000 });
 	const s0 = await page.evaluate(() => window.nest.c.s);
 	await page.waitForTimeout(4000);
@@ -63,17 +65,17 @@ test('no dash characters in visible text, with tuning and debug open', async ({ 
 
 test('keyboard extras: Q throttle, a drift with Space and D, then N nitro held with them', async ({ page }) => {
 	const bad = watch(page);
-	await page.goto('/?s=150');
+	await page.goto('/?s=150&q=low');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
 	const state = () => page.evaluate(() => { const c = window.nest.c; return { v: c.v, drifting: c.drifting, peak: c.driftPeak*180/Math.PI, burning: c.burning, steer: c.steer, throttle: 0 }; });
 	await page.keyboard.down('KeyQ'); await page.waitForTimeout(4000); // software drawing is slow: give it time
 	const moving = await state();
 	await page.evaluate(() => { window.nest.c.v = 30; }); // about 110 km/h, so the drift can start
-	await page.keyboard.down('KeyD'); await page.keyboard.down('Space'); await page.waitForTimeout(1200);
+	await page.keyboard.down('KeyD'); await page.keyboard.down('Space'); await drive(page, 1.2);
 	const drift = await state();
 	await page.keyboard.up('Space');
 	await page.evaluate(() => { window.nest.c.bar = 1; });
-	await page.keyboard.down('KeyN'); await page.waitForTimeout(600);
+	await page.keyboard.down('KeyN'); await drive(page, .6);
 	const three = await state();
 	await page.screenshot({ path: 'shots/keyboardDrift.png' });
 	for (const k of ['KeyN', 'KeyD', 'KeyQ']) await page.keyboard.up(k);
@@ -86,11 +88,11 @@ test('keyboard extras: Q throttle, a drift with Space and D, then N nitro held w
 
 test('keyboard: Q, W, S and an arrow held together all register, and S drifts instead of braking', async ({ page }) => {
 	const bad = watch(page);
-	await page.goto('/?s=150');
+	await page.goto('/?s=150&q=low');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
 	await page.evaluate(() => { window.nest.c.v = 30; window.nest.c.bar = 1; }); // about 110 km/h with a full bar
 	for (const k of ['KeyQ', 'KeyW', 'KeyS', 'ArrowRight']) await page.keyboard.down(k);
-	await page.waitForTimeout(1500); // software drawing is slow: give the steps time to run
+	await drive(page, 1.5);
 	const st = await page.evaluate(() => { const { c, stepper } = window.nest, i = stepper.input; return { throttle: i.throttle, nitro: i.nitro, slide: i.slide, steerIn: i.steer, steer: c.steer, drifting: c.drifting, peak: c.driftPeak*180/Math.PI, burning: c.burning, keyBrake: c.keyBrake }; });
 	await page.screenshot({ path: 'shots/fourKeys.png' });
 	for (const k of ['ArrowRight', 'KeyS', 'KeyW', 'KeyQ']) await page.keyboard.up(k);

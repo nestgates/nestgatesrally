@@ -144,7 +144,7 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 	for (let k = 0; k < 4; k++) stand.color(k % 2 ? 0x9a958c : 0xaaa59c).box(0, .45 + k*.6, k*1.1, 30, .9 + k*1.2, 1.1);
 	const standMesh = stand.done(standMat);
 	const people = [], stands = [[40, 70, 1], [100, 130, -1], [100, 130, 1], [1660, 1690, -1]];
-	const hairpin = bends.find((b) => b.from > 380 && b.from < 430); if (hairpin) stands.push([hairpin.from - 10, hairpin.from + 20, -hairpin.sign]);
+	const hairpin = bends.find((b) => b.from > 380 && b.from < 430); if (hairpin) stands.push([hairpin.from - 62, hairpin.from - 32, -hairpin.sign]); // on the approach, clear of the billboard
 	for (const [a, b, side] of stands) {
 		const s = (a + b)/2, d = side*(BARRIER_D + 5.5), p = road.at(s, d), g = new T.Group(), y = road.at(s, 0).y;
 		const m = standMesh.clone(); m.position.set(0, 0, 0); g.add(m);
