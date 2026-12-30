@@ -52,7 +52,7 @@ test('no dash characters in visible text, with tuning and debug open', async ({ 
 	const bad = watch(page);
 	await page.goto('/?shot&s=740');
 	await page.waitForFunction(() => window.nestShotReady === true, null, { timeout: 200000 });
-	await page.keyboard.press('KeyT');
+	await page.keyboard.press('KeyT'); await page.keyboard.press('F2');
 	await page.waitForTimeout(300);
 	await page.screenshot({ path: 'shots/tuning.png' });
 	const text = await page.evaluate(() => document.body.innerText + ' ' + document.title);

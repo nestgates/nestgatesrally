@@ -58,6 +58,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		ghost, ghostSamples: [], record: [], recordNext: 0, catchUp: D.catchUp && mode === 'race',
 	};
 	const emit = (type, car, more) => sim.events.push({ type, car, ...more });
+	[...cars].sort((p, q) => q.dist - p.dist).forEach((car, i) => { car.place = i + 1; }); // grid order until the lights go out
 
 	// progress round the lap, unwrapped: it goes down when driving backwards
 	const advance = (car, sWas) => {

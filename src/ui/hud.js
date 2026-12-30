@@ -9,6 +9,7 @@ export function createHud(root) {
 	const reward = el('div', 'reward', root), hint = el('div', 'hint', root);
 	let rewardT = 0, hintT = 0, hintShown = false;
 	return {
+		show(on) { box.hidden = !on; if (!on) { reward.classList.remove('show'); hint.classList.remove('show'); } },
 		update(c, dt) {
 			speed.textContent = Math.round(Math.abs(c.v)*3.6); speed.append(unit);
 			fill.style.width = `${c.bar*100}%`;

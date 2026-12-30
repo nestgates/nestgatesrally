@@ -1,0 +1,34 @@
+// Rival cars: the sport body from car.js, each in its own colour with its race number on the doors and the bonnet
+import * as T from 'three';
+import * as R from '../../engine/race.js';
+import { car as buildCar } from '../../engine/car.js';
+
+const numberLivery = (number, ink) => (g, view) => {
+	if (view === 'top') { g.fillStyle = ink; g.fillRect(-2.3, -.09, 4.6, .18); g.fillStyle = '#f0f0f0'; g.write(String(number), 1.3, 0, .5, .6); return; }
+	const d = g.door; g.fillStyle = '#f0f0f0';
+	g.beginPath(); g.arc(d.x, d.y, d.height*.62, 0, Math.PI*2); g.fill();
+	g.fillStyle = '#1a1a1a'; g.write(String(number), d.x, d.y, d.height*.8, d.height*1.1);
+	g.fillStyle = ink; g.fillRect(-2.3, .36, 4.6, .05);
+};
+
+// rivals after the player, so the player keeps the reflections and its flames keep the heat haze
+export function buildRivalCar(race, { color, roof, number }, { detail = .045 } = {}) {
+	const ink = '#' + new T.Color(color).multiplyScalar(.55).getHexString();
+	const car = buildCar({ body: 'sport', color, roof, rims: 0x9a9ea8, calipers: 0x2b2b2b, livery: numberLivery(number, ink), detail });
+	race.add(car);
+	const flames = car.pipes.map((p) => { const f = R.flame({ length: 1.4, radius: .12 }); f.position.set(...p); car.add(f); return f; });
+	return { car, flames };
+}
+
+// the time trial ghost: the player's body, see through, no shadows
+export function buildGhost(scene, source) {
+	const ghost = source.clone(true);
+	ghost.traverse((o) => {
+		if (!o.isMesh && !o.isPoints) return;
+		if (o.isPoints) { o.visible = false; return; }
+		o.material = new T.MeshBasicMaterial({ color: 0xd8f060, transparent: true, opacity: .38, depthWrite: false });
+		o.castShadow = o.receiveShadow = false;
+	});
+	ghost.visible = false; scene.add(ghost);
+	return ghost;
+}

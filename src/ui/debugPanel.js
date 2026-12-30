@@ -4,7 +4,7 @@ import { wrapAngle } from '../driving/trackModel.js';
 const side = (x, unit, digits = 0) => Math.abs(x) < .5*10**-digits ? `0${unit}` : `${Math.abs(x).toFixed(digits)}${unit} ${x > 0 ? 'right' : 'left'}`;
 
 export function createDebugPanel(root) {
-	const box = document.createElement('pre'); box.className = 'debug'; root.append(box);
+	const box = document.createElement('pre'); box.className = 'debug'; box.hidden = !/[?&]debug/.test(location.search); root.append(box); // F2
 	let t = 0, frames = 0, frameMs = 0, worstMs = 0;
 	return {
 		update(c, info, dt) {
