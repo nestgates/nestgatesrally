@@ -1,13 +1,15 @@
 # NEST Gates Rally: progress log
 
-Read this first whenever work resumes. The owner approved Phases 2 to 6 in advance on 30 Dec 2026 (see the note at the top of CLAUDE.md). Do not ask questions: decide, record here, continue.
+Read this first whenever work resumes. The owner approved Phases 2 to 6 in advance on 30 Dec 2026; that temporary authority ended with Phase 6 and its note was removed from CLAUDE.md and AGENTS.md. The normal rules apply again: stop and wait for approval.
 
 ## Where we are
 * Phase 1: done and approved at commit 8dea33a.
 * Phase 2: done (race logic 38e1534, browser race in the next commit, tag phase2).
 * Phase 3: done (bee8121, 2c1d92d, 1f25656, tag phase3).
 * Phase 4: effects built and checked (tests/e2e/effects.spec.js). Committed together with the first Phase 5 screens, because both touch main.js; the phase4 tag sits on that commit.
-* Phase 5: in progress.
+* Phase 4: tag phase4 (f93d322).
+* Phase 5: done (f93d322, 1b3f73a, tag phase5).
+* Phase 6: done (tag phase6). Full check passed on 31 Dec 2026: 126 unit tests, file names, build, 22 browser checks, whole races from the built game in dist on Easy, Normal, Hard and time trial. 20 minute soak passed. Waiting for the owner's review.
 
 ## Locked driving reference (8dea33a), alone on the track, best flying lap
 | Driver | Lap | Must stay within |
@@ -63,7 +65,14 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 * Controls card before the first race only (remembered). Also under Controls on the title.
 * Touch: steer buttons on the left, brake, drift and nitro on the right, automatic throttle, pause and back on road at the top; all at least 56 px; portrait asks to turn the phone. ?touch forces it on a desktop for checks.
 * Colour safe: the map shows the player as an arrow and rivals as numbered circles; the nitro bar says NITRO, NITRO FULL or NITRO ON.
+* Gamepad in the menus: d pad moves the focus (left and right change a slider), A presses, B goes back, Start resumes.
+* Speed after Phases 4 and 5 (Intel 0x7D67, 1280 by 720, 4 cars bunched, frame cap off), metres 60, 430, 740, 1130, 1450: Medium 13.3, 15.0, 14.8, 16.4, 13.8 ms (average 14.7); Low 6.7, 7.2, 8.7, 7.2, 6.6 ms; High 27 to 43 ms. With a normal 60 Hz cap: Low drops no frames; Medium drops none at 60, 430 and 740 m, 2.2 percent at 1450 m and 7.8 percent on the lake at 1130 m (four cars spraying). Probes with single engine effects off (ripples, smoke, haze, parallax) each saved under 1 ms there, so nothing was removed; rival spray was thinned instead.
+* Soak, 20 minutes on the Intel chip at 60 Hz, Medium, 9 races back to back with the menu between: frame time flat at 17.6 ms (one display frame), JavaScript memory cycling 50 to 75 MB with no upward trend, GPU geometries 287 and textures 53 throughout, shader programs 48 then 49, page elements constant. shots/soak.json.
 * Not built from the brief: the camera choice (bonnet, close behind; key C), the loading bar turning into the Start button, gliding settings tabs.
 
 ## Known problems
+* Medium drops 7.8 percent of frames at 60 Hz on the lake (metre 1130) with four cars together, 2.2 percent at 1450. Average frame time meets the target.
+* High runs 27 to 43 ms on this Intel chip: it is for faster graphics cards.
+* Near misses with cars almost never trigger in races (0 in a sampled Normal race).
+* The drift and nitro test bot hits the barrier once a lap near metre 1023 (see Decisions).
 * Direct3D warning X4122 inside three.js packing.glsl: accepted by the owner.

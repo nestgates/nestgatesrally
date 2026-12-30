@@ -1,5 +1,3 @@
-> **TEMPORARY AUTHORITY, 30 Dec 2026 (remove when Phase 6 is done).** The owner approved Phases 2 to 6 in advance. The "stop and wait for my approval" rules in this file and in GameBrief.md are suspended until Phase 6 is done. Do not ask questions: choose, record the choice in Progress.md, continue. Allowed inside F:\NEST_Gates_Rally: create, edit, move and delete project files, run commands, install packages already in the brief, run tests, commit, tag phases. Not allowed: publishing, deploying, pushing, spending money, changing files outside this folder, changing system settings, stopping programs you did not start, deleting Git history or the original logo files. Read Progress.md first whenever you resume.
-
 # NEST Gates Rally: standing rules
 
 Read `GameBrief.md` in full before writing code. It is the source of truth.
