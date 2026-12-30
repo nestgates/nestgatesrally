@@ -5,11 +5,15 @@ import * as R from '../engine/race.js';
 import { on as carOn } from '../engine/car.js';
 import { thousandHills } from './driving/world.js';
 import { createStepper } from './driving/stepper.js';
+import { createCar } from './driving/carModel.js';
 import { wrapAngle } from './driving/trackModel.js';
 import { createShow, updateShow } from './driving/show.js';
 import { createRaceSim, RIVALS } from './race/raceSim.js';
 import { createRival } from './race/rivalDriver.js';
-import { buildGreyCircuit } from './world/greyCircuit.js';
+import { ZONES } from '../engine/track.js';
+import { buildCircuit } from './world/circuit.js';
+import { buildScenery } from './world/scenery.js';
+import { loadLogos, brandArt } from './world/brandArt.js';
 import { buildPlayerCar } from './world/playerCar.js';
 import { buildRivalCar, buildGhost } from './world/rivalCars.js';
 import { chaseCamera } from './world/chaseCamera.js';
@@ -24,14 +28,14 @@ import { store } from './ui/store.js';
 
 const query = new URLSearchParams(location.search);
 const freeAt = query.has('s') ? Number(query.get('s')) : query.has('auto') || query.has('shot') ? 90 : null;
-const shot = query.has('shot'), full = query.has('full');
+const shot = query.has('shot'), full = query.has('full'), quality = ['low', 'medium', 'high'].includes(query.get('q')) ? query.get('q') : 'medium';
 let auto = query.has('auto');
 const ui = document.getElementById('ui'), loading = document.getElementById('loading');
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // let "Building the circuit" show first
 
 // renderer and the engine. The light route by default: no reflections or full screen passes
 const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance', antialias: true, preserveDrawingBuffer: shot });
-const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .3, 900);
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .3, 1600);
 const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize(); document.body.prepend(renderer.domElement);
 const race = R.createRace(renderer, scene, camera, { height: 27, turn: -72 });
@@ -39,9 +43,11 @@ if (!full) { for (const k of ['mirror', 'parallax', 'ripples', 'smoke', 'haze', 
 
 const P = loadTuning();
 const world = thousandHills();
-buildGreyCircuit(scene);
-const playerLook = buildPlayerCar(race); // first: the player is the hero
-const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r));
+const logos = await loadLogos(), art = brandArt(logos, renderer);
+const circuit = buildCircuit(scene, art, world, { quality });
+const scenery = buildScenery(scene, art, circuit, { quality });
+const playerLook = buildPlayerCar(race, { logos }); // first: the player is the hero
+const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r, { logos }));
 const ghostLook = buildGhost(scene, playerLook.car);
 for (const l of rivalLooks) l.car.visible = false;
 
@@ -144,11 +150,14 @@ const pad = gamepad();
 
 // the picture
 const cam = chaseCamera(camera, world.road);
-let last = performance.now(), frame = 0;
+let last = performance.now(), frame = 0, dark = 0;
+const TUNNEL = ZONES.find((z) => z.name === 'Tunnel'), sky = scene.environmentIntensity, haze = race.haze.value;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a)*t;
 // for the browser console and the automated checks. run(): race time at full speed, the player driven by the auto driver
 const run = (seconds) => { if (!sim) return; sim.player.driver ??= autoDriver(); for (let i = 0; i < seconds*120 && !sim.done; i++) { for (const l of looks) l.was = pick(l.sim.c); sim.step(1/120, stepper.input); for (const e of sim.events) said(e); } stepper.resync(performance.now()); };
-window.nest = { get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run };
+// put the player at a metre (screenshots round the lap)
+const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, createCar(world, { s, d, v: 40/3.6 })); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
+window.nest = { teleport, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
 if (freeAt !== null) start('free'); else toMenu();
 renderer.setAnimationLoop((now) => {
 	const dt = Math.min(.1, Math.max(.001, (now - last)/1000)); last = now;
@@ -187,6 +196,10 @@ renderer.setAnimationLoop((now) => {
 		const t = now/1000*.05, [x, y, z] = world.road.at(90, 0);
 		camera.position.set(x + Math.cos(t)*22, y + 6, z + Math.sin(t)*22); camera.lookAt(x, y + 1, z);
 	}
+	// the tunnel: darker and dustier inside, faded over about 0.3 s, always back to the old values outside
+	const inTunnel = sim ? (() => { const s = world.road.locate(camera.position.x, camera.position.z, sim.player.c.s - 6).s; return s > TUNNEL.from - 3 && s < TUNNEL.to - 6 ? 1 : 0; })() : 0;
+	dark += (inTunnel - dark)*(1 - Math.exp(-dt/.3*3));
+	scene.environmentIntensity = sky*(1 - dark*.75); race.haze.value = haze + dark*.03;
 	race.update(paused || !sim ? 0 : dt);
 	if (full) race.render(); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
 	if (frame++ === 1) { loading.hidden = true; window.nestLoaded = true; }
