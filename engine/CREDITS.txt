@@ -1,0 +1,3 @@
+race.js and car.js come from the skills Racing Game Graphics and 3D Car Builder.
+Author: AugmentClaude Team. License: MIT. Source: augmentclaude.com
+Keep this credit in the project.

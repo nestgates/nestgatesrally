@@ -1,0 +1,232 @@
+# NEST Gates Rally: game brief
+
+## 1. What we are building
+
+An arcade rally racing game that runs in the browser from a link, with nothing to install. The cars and the world look real; the driving is fast, forgiving and built around **drifting to earn nitro**. The player drives one lap circuit, called Thousand Hills, against three computer rivals for three laps. The place is fictional and inspired by the hills around Kigali, Rwanda.
+
+It is a showpiece for NEST Gates, a digital team in Kigali. A visitor should think: if they can build this, they can build my website.
+
+**Version 1 contains:** 1 circuit, 1 player car, 3 rivals, 3 laps, a time trial mode, keyboard, gamepad and touch controls, sound, 3 quality levels.
+
+**Not in version 1:** online play, accounts, more circuits, a car shop, damage models, a map of real Kigali streets. Do not add these.
+
+**What success means**
+
+* A first time player finishes a race within 5 minutes of opening the link, without reading instructions.
+* The loop is addictive: drift, fill the bar, fire nitro, pass a rival.
+* A new player has fun in the first 10 seconds. A good player still finds time after 20 laps.
+* 60 frames per second on a normal laptop at Medium. 30 on a mid range Android phone at Low.
+
+## 2. What you have been given
+
+| Path | What it is |
+|---|---|
+| `engine/race.js` | Road, land, houses, trees, water, smoke, sun, reflections and picture effects |
+| `engine/car.js` | Car bodies, paint, livery and wheels |
+| `engine/track.js` | The circuit and its zones |
+| `reference/originalDemo.js` | A small demo that shows how `race.js` is used. Its `drive()` function is a simple arcade model: use it as a starting idea, then go well beyond it |
+| `reference/*.png` | Test renders of this circuit in this engine. They prove that it works. They are not the quality target |
+| `brand/` | NEST Gates logos |
+
+The engine, circuit, dirt road, water, tunnel, livery and light mode were rendered together on three.js 0.186.1 in headless Chrome without errors. Nothing has been tested on a real graphics card or phone, and the driving in section 4 has not been built yet.
+
+## 3. Technical setup
+
+* Vite, plain JavaScript modules, `three@0.186.1`. No game engine, no React, no physics library: arcade handling is written by hand.
+* The build must be static files that work from any folder on any host.
+* Suggested layout: `src/driving`, `src/race`, `src/world`, `src/audio`, `src/ui`, `src/input`, `tests`.
+* Driving code must not import three.js. It has to run in Node so it can be tested without a browser.
+* Vitest for driving and race rules. Playwright for screenshots and console errors.
+
+## 4. Driving: the heart of the game
+
+Arcade. Realistic to look at, exciting to drive. The car does what the player meant, not exactly what physics demands. It still needs weight: the body leans, dives and squats, and the car never spins like a top.
+
+### The model
+
+Treat the car as one body with two directions: where the nose points and where the car is really moving. The gap between them is the drift angle.
+
+1. Fixed step of 120 per second, independent of the picture. Interpolate for drawing. Cap catch up steps after a stall.
+2. **Grip driving:** movement follows the nose quickly. Steering is sharp at low speed and calmer at high speed.
+3. **Drift:** starts when the player steers and taps brake or drift above about 60 km/h. The nose swings into the corner and movement follows slowly. Steering now controls the drift angle. Aim for 20 to 40 degrees, capped near 50, so it never spins out.
+4. **Leaving a drift:** straighten up or release. The car catches itself smoothly in about 0.3 s, with no snap and no sudden loss of speed.
+5. A drift costs a little speed. Following the clean line costs none. So drifting is a trade: lose a little now, earn nitro for later.
+6. **Dirt** makes drifts start easier and run longer. **Water** slows the car a little and throws spray. **Grass** slows it a lot, but never traps it.
+7. Hills give weight: slightly slower up, faster down, and the car lies along the road.
+8. **Barriers forgive.** A glancing hit slides along with sparks and a small speed loss. A direct hit costs a lot of speed but turns the car back towards the road. No sticking, no flying.
+9. Wheels, body lean and suspension are animated from speed, steering and drift. They are for show and must not change the handling.
+
+### Nitro
+
+| Rule | Starting value |
+|---|---|
+| Full bar | 3 seconds of boost |
+| At the start line | One third full |
+| Drift | About 1 second of good drifting fills a quarter. Bigger angle and more speed fill faster |
+| Slipstream behind a rival | Slow fill |
+| Near miss with a rival or barrier at speed | Small bonus |
+| Clean lap without hitting a barrier | Fills one third |
+| Hitting a barrier | Ends the current drift bonus. Never empties the bar |
+
+* Hold to burn, release to save. It needs at least 10 percent of the bar to start.
+* **Perfect start:** press throttle just as the lights go out for a short free boost.
+* **Drift release:** firing nitro within half a second of leaving a good drift gives an extra kick. This is the skill move, so teach it with one short hint in the first race.
+* Nitro must feel huge: flames from both exhausts, heat haze, wider view, camera pulled back, speed blur, a deep whoosh and stronger engine sound. All of it eases in and out.
+* No nitro pickups on the road in version 1. Skill earns it.
+
+### Targets the tests must check
+
+| Test | Target |
+|---|---|
+| 0 to 100 km/h | 2.0 to 2.6 s |
+| Top speed without nitro | 220 to 235 km/h |
+| Top speed with nitro | 265 to 290 km/h |
+| 200 to 260 km/h with nitro | Under 3 s |
+| Tightest bend, 25 m radius, at 80 km/h | Can be driven without touching a barrier, by grip and by drift |
+| Full steering at any speed for 10 s | Drift angle never passes 50 degrees |
+| Same inputs at 30 and 144 pictures per second | Same result, within one step |
+| Parked for 60 s on a slope | Does not move |
+
+A rough estimate gives an ideal lap near 39 to 40 seconds. A good human lap will probably be 44 to 52, so a race lasts about two and a half minutes. Correct this once the car can be driven. If two targets conflict, tell me instead of faking one.
+
+### Help for new players
+
+Automatic gears only; gear changes are for sound and display. Gentle steering help, On by default, nudges the car towards the road and can be turned off. Keyboard steering ramps in quickly, because a key is all or nothing.
+
+## 5. The circuit
+
+1752 m. Metre 0 is the start of the city straight. Every zone has a job.
+
+| Metres | Zone | What the player does | What it shows off |
+|---|---|---|---|
+| 0 to 300 | City start | Perfect start, first nitro burn, then brake hard | Coloured houses, crowd, reflections on the car |
+| 300 to 630 | Hill climb | Linked bends uphill, first drifts fill the bar | Eucalyptus trees with light through the leaves, wide hill views |
+| 630 to 980 | Tea fields | Long drifts on red dirt. The best place to earn nitro | Rows of tea, red dust |
+| 980 to 1260 | Lake crossing | Fly through shallow water, pick a line past rivals | Splash and ripples |
+| 1260 to 1395 | Eucalyptus run | One long right bend, build speed for the tunnel | Tall trees, moving shadows on the road |
+| 1395 to 1505 | Tunnel | **Nitro zone:** fast and nearly straight | Flames in the dark, dusty air, sun rays through the gaps |
+| 1505 to 1752 | Final bends | Two fast right bends, last chance to use nitro | Speed blur, banners, finish arch |
+
+Place the start and finish line at metre 90. Fade surfaces into each other over about 8 m, with loose dirt spread on the asphalt.
+
+**Rwandan character.** Green terraced hills, red earth, tea rows, eucalyptus, banana plants near houses, low houses in warm colours with simple metal or tile roofs. The `house()` in the engine looks European, with shutters and chimneys: build a simpler house of our own using `Parts`. Kerbs and barriers can carry an original geometric pattern inspired by imigongo art, in black, white and earth red. Keep it respectful: no huts as decoration, no poverty clichés, no wild animals on the track.
+
+## 6. NEST Gates brand
+
+* **Tagline, exactly:** Building what comes next.
+* **Colours:** off white `#F0F0F0`, near black `#1A1A1A`, charcoal `#4F4E51`, lime `#B5CC3C`. Lime is a spice, about 5 to 10 percent. Never a full lime background.
+* **Type:** Montserrat. ExtraBold for headlines, Medium for text.
+* **Logo:** charcoal or white only. Never recolour it lime, stretch it or redraw it. If the files are missing from `brand/`, ask me. Do not invent a logo.
+* **Player car:** start from the `hatch` body and give it its own face and proportions. Off white paint, near black roof, one lime stripe, charcoal logo on the doors, lime brake calipers, rear wing.
+* **Banners:** mostly the logo and `nestgates.site`. A few carry the tagline. Do not cover the whole track with adverts.
+* **Finish screen:** one quiet link, "Built by NEST Gates", to `https://nestgates.site`. No made up clients, numbers or awards.
+
+## 7. Rivals and race rules
+
+* Rivals drive with the same car model, drift and nitro rules as the player.
+* Keep races close with mild catch up help on Easy and Normal: a rival far behind may go up to 4 percent faster, and one far ahead up to 4 percent slower. Never more, never in the last 300 m, and Off on Hard. State this honestly in the settings.
+* Each follows a racing line with a target speed worked out from corner radius. Three characters: careful, balanced, brave. Small human errors.
+* They avoid the player and each other, and leave room when alongside.
+* Difficulty Easy, Normal, Hard changes how well they drive, drift and use nitro.
+* Start: grid, five lights, go. Throttle held too early means a slow start, not a penalty.
+* A lap counts only after passing checkpoints in order. Driving backwards shows "Wrong way".
+* R, or a touch button, puts the car back on the road at low speed, after about 1 second.
+* Time trial: alone, with a ghost of the best lap.
+* Best times stay in the browser. The game must still work when browser storage is blocked.
+
+## 8. Screen, controls and sound
+
+**During the race, keep it light:** a large nitro bar, speed, position, lap, current time, best time, a small circuit map. Nothing in the middle of the screen except the countdown, "Wrong way" and very short rewards such as "Great drift".
+
+The nitro bar is lime, glows when full and shows drift gain as it is earned. It is the one place where lime may be loud.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Throttle and brake | W and S, or up and down | Triggers |
+| Steer | A and D, or left and right | Left stick |
+| Drift | Space | A |
+| **Nitro** | Shift, or N | Right bumper |
+| Camera | C | Y |
+| Put back on road | R | X |
+| Pause | Escape | Start |
+
+* On Windows, pressing Shift five times can open Sticky Keys. That is why N also fires nitro. Show both in the controls screen.
+* Some keyboards miss three keys at once. Test throttle, steer and nitro together.
+* Touch: steering on the left. Large nitro and drift buttons on the right, plus brake. Throttle is automatic. Targets at least 56 px, landscape. In portrait ask the player to turn the phone.
+* Cameras: chase, bonnet, and close behind. The camera follows smoothly, looks into the corner, and never goes through walls or hills.
+* Menus work with keyboard, gamepad and touch, with visible focus.
+* Small interface motion where it helps: the loading bar turns into the Start button, tabs in settings glide, switches squash slightly, and clearing best times needs a hold. Nothing more.
+* Respect reduced motion: no camera shake, no blur, no flashes.
+* Sound is made in code with Web Audio: engine following revs and load, tyre noise by surface and slip, nitro whoosh, wind, water, gravel, impacts, countdown. Separate Master, Engine and Effects sliders. Start audio only after a tap or key. No copyrighted music.
+
+## 9. Quality levels and speed
+
+| | High | Medium | Low |
+|---|---|---|---|
+| Pixel ratio limit | 1.5 | 1 | 1 |
+| Shadow map | 2048 | 1024 | 1024 |
+| Reflection size | 256 | 128 | Off |
+| Smoke | Volumetric | Volumetric, fewer puffs | Simple sprites |
+| Sun rays, blur, heat haze | On | On | Off. Nitro keeps its flames, wider view and sound |
+| Player car detail | .02 | .025 | .035 |
+| Rival detail | .035 | .035 | .045 |
+| Trees | Full | About 60 % | About 25 %, fewer leaf cards |
+| Triangles per frame, all passes | Under 5 million | Under 3 million | Under 700 thousand |
+
+Choose a level at first start by measuring real frame time for a few seconds, not by guessing from the device name. The player can change it. If the game stays slow, offer a lower level. Do not switch during a race without asking.
+
+Measured in the test scene with only about 100 trees, 22 houses and one car: 2.5 to 4.3 million triangles per frame in the full picture, and 2.3 million in the light picture. **The scene is already heavy before rivals and crowds, so Low needs real cuts, not only switches.**
+
+Show a real loading bar. Building the land and cars takes noticeable time, so spread the work and keep the page responsive.
+
+## 10. Things to know about the engine
+
+Learned by reading and running it. These will save you hours.
+
+1. **Light mode.** Setting `on.something.value = 0` hides an effect, but most of the full screen passes still run and still cost time. For Low, do not call `race.render()`. Set `on.mirror`, `on.parallax` and the rest to 0, then call `renderer.setRenderTarget(null)` and `renderer.render(scene, camera)`. Without `setRenderTarget(null)` the picture freezes, because the water simulation leaves another target active. This route was tested and works.
+2. **Surfaces.** `road.road()` covers the whole lap with one material. For dirt, build sections with `road.strip([[-7, 0], [0, .04], [7, 0]], material, { from, to })`. Tested dirt: `asphalt({ lines: false, tint: 0xb5653a, depth: .055 })`.
+3. **Slopes.** `road.place()` turns an object but does not tilt it. Work out pitch from the height a little ahead and behind.
+4. **Finding your place.** `road.where(x, z, guess)` scans every sample and creates objects. It is too wasteful for every car at 120 steps per second. Write a small local search that starts from the last known position.
+5. **Sides.** `d` is positive to the right. Cars look along positive x.
+6. **Player first.** The first car given to `race.add()` gets the reflections and makes the waves. Add the player before the rivals.
+7. **Two switches named `on`.** `race.js` and `car.js` both export one. Import them under different names.
+8. **Smoke** fills a 3D grid on the processor every frame. Measure it, and limit rivals to a few puffs.
+9. **Flames.** Only the first 4 created get heat haze. Create the player's two before any rival's. Drive them with `flame.power.value` from 0 to 1.
+10. **Water** cannot be rotated, and it only shows where the ground is lower. The tested placement is in `track.js`. The land around the lake must go down to about 4 m below zero.
+11. **Parallax depth** above .06 tears.
+12. **Tunnel look.** Tested with haze at .03 and `scene.environmentIntensity` at .2, sun at `{ height: 27, turn: -72 }`. Fade in and out over about 0.3 s, and always restore the old values.
+13. **Private parts.** `race.js` reads `sun.shadow._cascadeData`. This is why the three.js version is pinned.
+
+## 11. Phases
+
+Stop after each one. Do not continue until I say so.
+
+### Phase 1: the car drives
+Grey boxes on the real circuit with real heights, surfaces and barriers. Handling, drift, nitro with its bar, simple flames, keyboard and gamepad, chase camera with nitro view change, a debug panel for speed, drift angle and nitro gain, live sliders for the main values, and tests.
+**Done when:** the targets in section 4 pass, and driving alone on the grey track is already fun. I decide that by playing it.
+
+### Phase 2: it is a race
+Rivals, start lights, checkpoints, laps, positions, results, restart, time trial with ghost, plain display.
+**Done when:** 20 simulated races finish with no rival stuck, and I can win on Easy and lose on Hard.
+
+### Phase 3: the look
+Our car, hills, houses, trees, tea rows, road surfaces, light, lake, tunnel, banners, crowd. Build **one finished 200 m stretch first** and show me before doing the rest.
+**Done when:** I approve screenshots of all seven zones.
+
+### Phase 4: effects
+Smoke, dust, splash, sun rays, blur, full nitro effects. Each has a before and after picture. Driving results must not change.
+
+### Phase 5: finish
+Sound, menus, touch, quality levels, loading, settings, accessibility, error message when WebGL2 is missing.
+
+### Phase 6: launch check
+Test on real devices with me, fix, build, write a short README with credits. **Publish only when I say so.**
+
+## 12. Checks after every phase
+
+* Driving and race tests pass, and the build succeeds.
+* A Playwright run takes screenshots at metres 60, 430, 740, 1130, 1450 and 1650, with no console errors or shader warnings.
+* From phase 3 on, a whole lap is watched. Nothing blocks the road or the camera.
+* Measure frame time and say on which machine. Headless Chrome proves that it draws, not that it is fast.
+* Search visible text for dash characters.
+* End with a short report: what works, what is weak, what was not tested, what I should try by hand.
