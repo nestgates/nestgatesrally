@@ -52,6 +52,11 @@ export const SPEC = {
 	assist: [1, 0, 1, 1, 'Steering help, 1 on 0 off', 'Help'],
 	assistRate: [.35, 0, 1, .01, 'Steering help strength', 'Help'],
 	scrape: [2, 0, 8, .1, 'Scraping a barrier, m/s²', 'Help'],
+	// the outer barrier of a bend never carries the car faster than the bend can be driven
+	wallTrigger: [1, .5, 1.5, .05, 'Outer barrier slows the car above, share of the bend grip limit', 'Help'],
+	wallGrip: [.5, .3, 1.2, .01, 'Outer barrier slows the car to, share of the bend grip limit', 'Help'],
+	wallTime: [1, 0, 2, .05, 'Outer barrier slowdown lasts after contact, s', 'Help'],
+	wallSlow: [45, 5, 90, 1, 'Outer barrier slowdown, m/s²', 'Help'],
 	// camera, for show only
 	camDist: [6.4, 3, 12, .1, 'Camera distance, m', 'Camera'],
 	camHeight: [1.9, .8, 4, .05, 'Camera height, m', 'Camera'],

@@ -54,6 +54,7 @@ Treat the car as one body with two directions: where the nose points and where t
 6. **Dirt** makes drifts start easier and run longer, and cuts cornering grip by only about 5 percent. **Water** slows the car a little and throws spray. **Grass** slows it a lot, but never traps it.
 7. Hills give weight: slightly slower up, faster down, and the car lies along the road.
 8. **Barriers forgive.** A glancing hit slides along with sparks and a small speed loss. A direct hit costs a lot of speed but turns the car back towards the road. No sticking, no flying. Speed kept on impact = max(0.25, cos α·(1 − 0.25·sin α)), where α is the angle between the path and the barrier. Barriers run continuously 9 m either side of the centre line, with a 2 m grass verge, until the circuit is reviewed.
+   **A barrier may never carry the car through a bend faster than it could be driven.** When the car touches the outer barrier of a bend, take the tightest curvature bending away from that barrier, from 5 m behind to 15 m ahead; the bend grip limit is sqrt(A_lat/curvature). If the car is above that limit, then for 1 s after the last contact the engine and nitro stop pushing and heavy scraping slows the car, 45 m/s² in all, until it is down to half the bend grip limit. Below the limit, on straights and against the inner barrier, barriers stay as forgiving as above. The four numbers are on sliders. Contacts less than 1 s apart count as one hit; sparks and sound still follow every contact.
 9. Wheels, body lean and suspension are animated from speed, steering and drift. They are for show and must not change the handling.
 
 ### Nitro
@@ -93,6 +94,11 @@ Treat the car as one body with two directions: where the nose points and where t
 | Zigzag drifting on a straight | Earns almost nothing |
 | Braking normally into a corner | Never starts a drift |
 | Barrier at 10 degrees, and head on | About 6 % lost; 75 % lost, pointing back along the road |
+| A keyboard driver who never brakes (throttle always on, steering left, right or off, 0.2 s late), with and without nitro | Best lap at least 1.5 s slower than the clean bot |
+| A clumsy driver who touches the barriers a few times a lap | Less than 3 s slower than the clean bot |
+| Drifting with nitro | The fastest way round, faster than every other driver above |
+| A light brush on a straight or a fast bend | Costs almost nothing |
+| Steering pressed into a wall for 2 s | Counts one hit |
 
 Same inputs at different picture rates match because keyboard input is timestamped and applied at the matching step. Gamepads are read once per picture, so for them it holds within one picture.
 

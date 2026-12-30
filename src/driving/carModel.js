@@ -2,7 +2,7 @@
 // Their gap is the drift angle. Pure numbers, no three.js. Angles right positive, see trackModel.js.
 import { wrapAngle, clamp, smoothstep, mix } from './trackModel.js';
 
-const { abs, sin, cos, sign, min, max, exp, atan2, hypot, PI } = Math;
+const { abs, sin, cos, sign, min, max, exp, atan2, hypot, sqrt, PI } = Math;
 const DEG = PI/180, KMH = 1/3.6, HALF_WIDTH = 1.0;
 
 // a smooth curve through (-1, a), (0, b), (1, c)
@@ -16,7 +16,7 @@ export function createCar(world, { s = 90, d = 0, v = 0, bar = 1/3 } = {}) {
 		recovering: false, recT: 0, recBeta0: 0,
 		brakeWas: false, brakeStart: 0, tapOk: false, revT: 0, slideLatch: false, driftWas: false, keyBrake: 0,
 		bar, pending: 0, earned: 0, burning: false, power: 0, kickT: 0, lastGoodEnd: -1e9, nearT: 0, lastNear: -1e9, gain: 0, bend: 0,
-		contact: false, scraping: false, hits: 0, pathRate: 0, accel: 0, grade: 0, surface: 'asphalt', grip: 1, resetT: 0, resetWas: false,
+		contact: false, scraping: false, hits: 0, lastContact: -1e9, wallT: 0, wallLimit: Infinity, wallSlowing: false, pathRate: 0, accel: 0, grade: 0, surface: 'asphalt', grip: 1, resetT: 0, resetWas: false,
 		events: [],
 	};
 	const sf = world.surf.sample(s, d, x, z); // so a car that has not moved yet still reports where it stands
@@ -158,20 +158,26 @@ export function stepCar(c, input, dt, P, world) {
 	c.grade = road.grade(c.s)*cos(c.thM - thR);
 	const slope = 9.81*c.grade*P.hill;
 	let a = 0;
+	// after touching the outer barrier of a bend faster than the bend allows: engine and nitro stop pushing, and heavy
+	// scraping slows the car to a share of the bend's grip limit, so the barrier is never quicker than driving
+	if (c.wallT > 0) c.wallT -= dt;
+	const walled = c.wallT > 0 && v > c.wallLimit;
+	c.wallSlowing = walled;
 	if (v >= 0) {
 		const vc = mix(P.vTop, P.vNitroTop, b);
-		a += Te*P.accel*max(0, 1 - (v/vc)**P.powK);
-		a += b*P.nitroThrust*max(0, 1 - (v/P.vNitroTop)**4);
-		if (c.kickT > 0) { a += P.kick; c.kickT -= dt; }
+		if (!walled) a += Te*P.accel*max(0, 1 - (v/vc)**P.powK);
+		if (!walled) a += b*P.nitroThrust*max(0, 1 - (v/P.vNitroTop)**4);
+		if (c.kickT > 0) { if (!walled) a += P.kick; c.kickT -= dt; }
 		if (Bf > 0 && v > .3) a -= P.brake*Bf;
 	} else {
 		if (Tq > 0) a += P.brake*Tq;
 		if (Bf > 0 && v > -8.3) a -= 6*Bf;
 	}
-	a -= (1 - Te)*(P.coastA + P.coastB*v*v)*sign(v);
+	a -= (walled ? 1 : 1 - Te)*(P.coastA + P.coastB*v*v)*sign(v);
 	a -= (sf.grass*P.grassDrag + (sf.wet ? P.waterDrag : 0))*v;
 	if (c.drifting) a -= P.driftCost*abs(sin(beta))*v*mix(1, .5, dirt);
 	a -= slope;
+	if (walled) a = min(a, -min(P.wallSlow, (v - c.wallLimit)/dt)); // the slowdown in all, verge drag included: down to the limit, never below it
 	// standing still: brakes and tyres hold the car, even on a slope; hold brake to reverse
 	if (abs(v) < .3 && Tq === 0 && b < .01) {
 		c.revT = Bf > .5 && T === 0 ? c.revT + dt : 0; // Q and S together hold the car still
@@ -200,6 +206,16 @@ export function stepCar(c, input, dt, P, world) {
 		const [px, , pz] = road.at(c.s, sd*(contactD - .01)); c.x = px; c.z = pz; c.d = sd*(contactD - .01);
 		c.contact = true;
 		if (c.drifting) endDrift(c, P, false);
+		// one hit per incident: contacts less than 1 s apart count once. Sparks and sound still follow every contact
+		if (c.t - c.lastContact >= 1) c.hits++;
+		c.lastContact = c.t;
+		// the barrier on the outside of a bend: the tightest curve bending away from it, 5 m behind to 15 m ahead
+		let kOut = 0;
+		for (let k = -5; k <= 15; k++) kOut = max(kOut, -sd*road.curvature(c.s + k));
+		if (kOut > 1e-5) {
+			const bendLimit = sqrt(aLs/kOut);
+			if (c.wallT > 0 || v > P.wallTrigger*bendLimit) { const lim = P.wallGrip*bendLimit; c.wallLimit = c.wallT > 0 ? min(c.wallLimit, lim) : lim; c.wallT = P.wallTime; }
+		}
 		if (vn > .5) { // an impact
 			const alpha = atan2(vn, abs(vt)), kept = max(.25, cos(alpha)*(1 - .25*sin(alpha)));
 			const speed = abs(v)*kept, inward = (2 + 6*sin(alpha))*DEG;
@@ -210,7 +226,7 @@ export function stepCar(c, input, dt, P, world) {
 			const left = slip*(1 - sin(alpha));
 			c.thN = c.thM + left;
 			if (abs(left) > 2*DEG) { c.recovering = true; c.recT = 0; c.recBeta0 = left; }
-			c.hits++; c.events.push({ type: 'hit', alpha, kept, speed: abs(v) });
+			c.events.push({ type: 'hit', alpha, kept, speed: abs(v) });
 		} else { // sliding along it, with sparks
 			const wx = vx - nx*max(vn, 0), wz = vz - nz*max(vn, 0), w = hypot(wx, wz), left = max(0, w - P.scrape*dt);
 			if (w > .1) { const dir = atan2(wz, wx); if (v >= 0) { c.thN += wrapAngle(dir - c.thM); c.thM = dir; v = left; } else { const back = wrapAngle(dir + PI); c.thN += wrapAngle(back - c.thM); c.thM = back; v = -left; } }
