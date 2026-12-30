@@ -2,7 +2,7 @@
 // so a step sees exactly the keys that were down at its start, at any picture rate.
 export function createStepper({ dt = 1/120, maxSteps = 12, step, input = {} }) {
 	let simTime = 0, offset = null, alpha = 0;
-	const queue = []; // { at: seconds of sim time, apply(input) }
+	const queue = []; // { real: ms timestamp, apply(input) }. Kept in real time: when a stall drops time, waiting events move with it
 	return {
 		dt, input,
 		get time() { return simTime; },
@@ -10,15 +10,17 @@ export function createStepper({ dt = 1/120, maxSteps = 12, step, input = {} }) {
 		// realMs: the event's timestamp, on the same clock as advance()
 		push(realMs, apply) {
 			if (offset === null) offset = realMs;
-			queue.push({ at: (realMs - offset)/1000, apply });
+			queue.push({ real: realMs, apply });
 		},
+		// after a pause: carry on from here, with no catching up
+		resync(realMs) { if (offset !== null) offset = realMs - simTime*1000; },
 		// realMs: now. Returns how many steps ran
 		advance(realMs) {
 			if (offset === null) offset = realMs;
 			const target = (realMs - offset)/1000;
 			let n = 0;
 			while (simTime + dt <= target + 1e-9 && n < maxSteps) {
-				while (queue.length && queue[0].at <= simTime + 1e-9) queue.shift().apply(input);
+				while (queue.length && (queue[0].real - offset)/1000 <= simTime + 1e-9) queue.shift().apply(input);
 				step(dt, input);
 				simTime += dt; n++;
 			}

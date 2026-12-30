@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "node scripts/vitest.js",
     "shots": "playwright test",
+    "check": "npm test && npm run names && npm run build && npm run shots",
     "names": "node scripts/checkNames.js"
   },
   "dependencies": {

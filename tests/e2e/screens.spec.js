@@ -1,0 +1,85 @@
+// Section 12 checks in a real browser: screenshots, console errors, shader warnings, dash characters
+import { test, expect } from '@playwright/test';
+
+const DASHES = /[\u002D\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/;
+// Headless Chrome draws WebGL in software and its compositor reads every frame back, which logs
+// 'GPU stall due to ReadPixels'. A bare three.js cube with no engine and no game code logs the same
+// four notes (checked on 30 Dec 2026), so this one exact note is allowed. Everything else fails.
+const HEADLESS_NOTE = /GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/;
+const watch = (page) => {
+	const bad = [];
+	page.on('console', (m) => {
+		const t = m.text();
+		if (!(m.type() === 'error' || (m.type() === 'warning' && /shader|webgl|gl_|program|THREE/i.test(t)))) return;
+		if (HEADLESS_NOTE.test(t)) return;
+		bad.push(`${m.type()}: ${t}`);
+	});
+	page.on('pageerror', (e) => bad.push(`page error: ${e.message}`));
+	return bad;
+};
+
+for (const metre of [60, 430, 740, 1130, 1450, 1650]) {
+	test(`screenshot at metre ${metre}`, async ({ page }) => {
+		const bad = watch(page);
+		await page.goto(`/?shot&s=${metre}`);
+		await page.waitForFunction(() => window.nestShotReady === true, null, { timeout: 200000 });
+		await page.screenshot({ path: `shots/metre${String(metre).padStart(4, '0')}.png` });
+		expect(bad).toEqual([]);
+	});
+}
+
+test('the bot drives, nitro fires, and nothing errors', async ({ page }) => {
+	const bad = watch(page);
+	await page.goto('/?auto&s=1300');
+	await page.waitForFunction(() => window.nest && document.getElementById('loading').hidden, null, { timeout: 200000 });
+	const s0 = await page.evaluate(() => window.nest.c.s);
+	await page.waitForTimeout(4000);
+	await page.evaluate(() => { window.nest.c.bar = 1; });
+	await page.keyboard.down('KeyW'); await page.keyboard.down('KeyN'); // taking over: throttle and nitro
+	await page.waitForTimeout(900);
+	await page.screenshot({ path: 'shots/nitro.png' });
+	const state = await page.evaluate(() => ({ s: window.nest.c.s, burning: window.nest.c.burning, power: window.nest.c.power, v: window.nest.c.v }));
+	await page.keyboard.up('KeyN'); await page.keyboard.up('KeyW');
+	// frame time in this browser, for the record: headless software drawing, not a real graphics card
+	const ms = await page.evaluate(() => new Promise((done) => { const t = []; let last = performance.now(); const go = (n) => { t.push(n - last); last = n; t.length < 120 ? requestAnimationFrame(go) : done(t.slice(10).reduce((a, b) => a + b, 0)/(t.length - 10)); }; requestAnimationFrame(go); }));
+	console.log(`moved from metre ${s0.toFixed(0)} to ${state.s.toFixed(0)}, ${(state.v*3.6).toFixed(0)} km/h, nitro power ${state.power.toFixed(2)}, frame ${ms.toFixed(1)} ms in headless Chromium`);
+	expect(state.s).not.toBeCloseTo(s0, 0);
+	expect(state.burning).toBe(true);
+	expect(bad).toEqual([]);
+});
+
+test('no dash characters in visible text, with tuning and debug open', async ({ page }) => {
+	const bad = watch(page);
+	await page.goto('/?shot&s=740');
+	await page.waitForFunction(() => window.nestShotReady === true, null, { timeout: 200000 });
+	await page.keyboard.press('KeyT');
+	await page.waitForTimeout(300);
+	await page.screenshot({ path: 'shots/tuning.png' });
+	const text = await page.evaluate(() => document.body.innerText + ' ' + document.title);
+	const found = [...text].filter((ch) => DASHES.test(ch));
+	expect(found, `dash characters found in: ${text.split('\n').filter((l) => DASHES.test(l)).join(' | ')}`).toEqual([]);
+	expect(bad).toEqual([]);
+});
+
+test('keyboard: throttle, a drift with Space, and throttle, steer and nitro held together', async ({ page }) => {
+	const bad = watch(page);
+	await page.goto('/?s=150');
+	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
+	const state = () => page.evaluate(() => { const c = window.nest.c; return { v: c.v, drifting: c.drifting, peak: c.driftPeak*180/Math.PI, burning: c.burning, steer: c.steer, throttle: 0 }; });
+	await page.keyboard.down('KeyW'); await page.waitForTimeout(4000); // software drawing is slow: give it time
+	const moving = await state();
+	await page.evaluate(() => { window.nest.c.v = 30; }); // about 110 km/h, so the drift can start
+	await page.keyboard.down('KeyD'); await page.keyboard.down('Space'); await page.waitForTimeout(1200);
+	const drift = await state();
+	await page.keyboard.up('Space');
+	await page.evaluate(() => { window.nest.c.bar = 1; });
+	await page.keyboard.down('KeyN'); await page.waitForTimeout(600);
+	const three = await state();
+	await page.screenshot({ path: 'shots/keyboardDrift.png' });
+	for (const k of ['KeyN', 'KeyD', 'KeyW']) await page.keyboard.up(k);
+	console.log(`keys: ${(moving.v*3.6).toFixed(0)} km/h after W, drift peak ${drift.peak.toFixed(0)}°, with W D N held: steer ${three.steer.toFixed(2)}, nitro ${three.burning}`);
+	expect(moving.v).toBeGreaterThan(2);
+	expect(drift.peak).toBeGreaterThan(10);
+	expect(three.burning).toBe(true); expect(three.steer).toBeGreaterThan(.9);
+	expect(bad).toEqual([]);
+});

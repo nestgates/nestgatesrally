@@ -1,0 +1,42 @@
+:root { --white: #f0f0f0; --black: #1a1a1a; --charcoal: #4f4e51; --lime: #b5cc3c; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black); color: var(--white); font: 500 14px/1.35 Montserrat, system-ui, sans-serif; }
+canvas { display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 22px; background: var(--black); }
+.loading[hidden] { display: none; }
+.keys { position: absolute; left: 16px; bottom: 12px; font-size: 12px; opacity: .75; text-shadow: 0 1px 4px #000c; }
+.paused { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 40px; background: #1a1a1a88; }
+.paused[hidden] { display: none; }
+
+.hud { position: absolute; right: 28px; bottom: 28px; width: min(420px, 44vw); text-align: right; }
+.hudSpeed { font-weight: 800; font-size: 56px; line-height: 1; text-shadow: 0 2px 10px #000b; }
+.hudUnit { font-size: 16px; font-weight: 500; margin-left: 6px; opacity: .8; }
+.nitro { position: relative; height: 26px; margin-top: 10px; border-radius: 6px; background: #1a1a1acc; border: 2px solid #f0f0f055; overflow: hidden; }
+.nitroFill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lime); transition: width .08s linear; }
+.nitroPending { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, #b5cc3caa 0 6px, #b5cc3c55 6px 12px); }
+.nitroTick { position: absolute; top: 0; bottom: 0; width: 2px; background: #1a1a1a99; }
+.nitroLabel { position: absolute; left: 10px; top: 3px; font-weight: 800; font-size: 13px; letter-spacing: .12em; color: var(--black); mix-blend-mode: normal; text-shadow: 0 0 3px #f0f0f088; }
+.nitro.full { border-color: var(--lime); box-shadow: 0 0 18px #b5cc3cbb, 0 0 4px #b5cc3c; }
+.nitro.burning .nitroFill { background: linear-gradient(90deg, #f0f0f0, var(--lime) 60%); }
+.nitro.low .nitroLabel { color: var(--white); }
+
+.reward { position: absolute; left: 50%; top: 22%; transform: translate(-50%, 0) scale(.9); font-weight: 800; font-size: 30px; opacity: 0; text-shadow: 0 2px 12px #000c; transition: opacity .15s, transform .15s; }
+.reward.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.hint { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 8px 14px; border-radius: 6px; background: #1a1a1acc; border-left: 3px solid var(--lime); opacity: 0; transition: opacity .3s; }
+.hint.show { opacity: 1; }
+
+.debug { position: absolute; right: 12px; top: 12px; margin: 0; padding: 10px 12px; font: 12px/1.45 ui-monospace, Consolas, monospace; background: #1a1a1acc; border-radius: 6px; white-space: pre; }
+.debug[hidden] { display: none; }
+
+.sliders { position: absolute; left: 12px; top: 12px; bottom: 40px; width: 380px; overflow-y: auto; padding: 10px 12px; background: #1a1a1aee; border-radius: 6px; pointer-events: auto; font-size: 12px; }
+.sliders[hidden] { display: none; }
+.slidersHead { font-weight: 800; font-size: 14px; margin-bottom: 6px; }
+.slidersGroup { margin: 10px 0 4px; font-weight: 800; color: var(--lime); }
+.slider { display: grid; grid-template-columns: 1fr 120px 52px; gap: 6px; align-items: center; padding: 1px 0; }
+.slider.moved span { color: var(--lime); }
+.slider output { text-align: right; font-family: ui-monospace, Consolas, monospace; }
+.slider input { width: 100%; accent-color: var(--lime); }
+.slidersButtons { display: flex; gap: 8px; margin-top: 12px; }
+.slidersButtons button { flex: 1; padding: 6px; font: inherit; color: var(--black); background: var(--white); border: 0; border-radius: 4px; cursor: pointer; }
+.slidersButtons button:focus-visible { outline: 2px solid var(--lime); }

@@ -19,6 +19,8 @@ export function createCar(world, { s = 90, d = 0, v = 0, bar = 1/3 } = {}) {
 		contact: false, scraping: false, hits: 0, pathRate: 0, accel: 0, grade: 0, surface: 'asphalt', grip: 1, resetT: 0, resetWas: false,
 		events: [],
 	};
+	const sf = world.surf.sample(s, d, x, z); // so a car that has not moved yet still reports where it stands
+	c.surface = sf.name; c.grip = sf.grip; c.grade = world.road.grade(s);
 	return c;
 }
 
