@@ -35,11 +35,20 @@ export function createRaceHud(root, road) {
 			// the map
 			g.clearRect(0, 0, 180, 180); g.lineWidth = 5; g.strokeStyle = '#f0f0f0aa'; g.lineJoin = 'round'; g.beginPath();
 			for (const [x, z] of pts) g.lineTo(...toMap(x, z)); g.closePath(); g.stroke();
+			// not by colour alone: the player is an arrow pointing the way it drives, rivals are circles with their number
 			for (const car of [...sim.cars].sort((a, b) => a.player - b.player)) {
 				const [x, y] = toMap(car.c.x, car.c.z);
-				g.beginPath(); g.arc(x, y, car.player ? 6 : 4.5, 0, Math.PI*2);
-				g.fillStyle = car.player ? '#b5cc3c' : '#' + (car.color ?? 0xffffff).toString(16).padStart(6, '0'); g.fill();
-				g.lineWidth = 2; g.strokeStyle = '#1a1a1a'; g.stroke();
+				g.lineWidth = 2; g.strokeStyle = '#1a1a1a';
+				if (car.player) {
+					const a = car.c.thM, [ax, ay] = [Math.cos(a), Math.sin(a)];
+					g.beginPath(); g.moveTo(x + ax*9, y + ay*9); g.lineTo(x - ax*6 - ay*6, y - ay*6 + ax*6); g.lineTo(x - ax*3, y - ay*3); g.lineTo(x - ax*6 + ay*6, y - ay*6 - ax*6); g.closePath();
+					g.fillStyle = '#b5cc3c'; g.fill(); g.stroke();
+				} else {
+					g.beginPath(); g.arc(x, y, 7.5, 0, Math.PI*2);
+					g.fillStyle = '#' + (car.color ?? 0xffffff).toString(16).padStart(6, '0'); g.fill(); g.stroke();
+					g.fillStyle = '#f0f0f0'; g.font = '800 9px Montserrat, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+					g.fillText(String(car.number ?? ''), x, y + .5);
+				}
 			}
 		},
 		banner(text, seconds = 1.2) { banner.textContent = text; banner.classList.remove('show'); void banner.offsetWidth; banner.classList.add('show'); bannerT = seconds; },

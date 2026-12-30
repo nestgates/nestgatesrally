@@ -17,6 +17,9 @@ export function createHud(root) {
 			bar.classList.toggle('full', c.bar >= .999);
 			bar.classList.toggle('burning', c.burning);
 			bar.classList.toggle('low', c.bar < .1 && !c.burning);
+			// the state in words too, not only in colour and glow
+			const word = c.burning ? 'NITRO ON' : c.bar >= .999 ? 'NITRO FULL' : 'NITRO';
+			if (label.textContent !== word) label.textContent = word;
 			if ((rewardT -= dt) <= 0) reward.classList.remove('show');
 			if ((hintT -= dt) <= 0) hint.classList.remove('show');
 		},

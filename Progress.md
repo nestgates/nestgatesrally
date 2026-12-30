@@ -5,7 +5,9 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 ## Where we are
 * Phase 1: done and approved at commit 8dea33a.
 * Phase 2: done (race logic 38e1534, browser race in the next commit, tag phase2).
-* Phase 3: in progress (bee8121 and after).
+* Phase 3: done (bee8121, 2c1d92d, 1f25656, tag phase3).
+* Phase 4: effects built and checked (tests/e2e/effects.spec.js). Committed together with the first Phase 5 screens, because both touch main.js; the phase4 tag sits on that commit.
+* Phase 5: in progress.
 
 ## Locked driving reference (8dea33a), alone on the track, best flying lap
 | Driver | Lap | Must stay within |
@@ -49,6 +51,19 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 * Engine quirk: R.matte multiplies by vertex colours, so plain three.js geometries need a white colour attribute (circuit.js white()), or they render black.
 * Speed on this computer's chip (Intel Graphics 0x7D67, Direct3D 11, 1280 by 720, 4 cars, frame cap off): the full route with live car reflections cost 21 to 24 ms on Medium. Fixes in order: lake water without transmission on Medium and Low (transmission draws the scene twice), no live reflections on Medium (2 extra scene renders a frame, about 7 ms), only trees within 34 m of the road cast shadows. Medium now 13.2 to 15.8 ms at metres 60, 430, 740, 1130, 1450. The brief's Medium reflection size 128 is therefore 0: an owner decision to revisit on faster hardware.
 * Frame time test: npx playwright test -c playwright.perf.config.js (opens a real browser window on the graphics chip). Results in shots/perf.json.
+
+* Effects (src/world/effects.js): two particle pools (soft: smoke, dust, spray; glow: sparks, embers) and a pool of scrape marks. Emission is a rate per second of game time, so a slow frame still gets a full cloud (capped per frame). Effects never feed the driving.
+* Sparks use normal blending with a white hot core, not additive: additive sparks vanished against the sunlit white barriers. They leave the rear corner and fly out toward the road, or the car body hid them.
+* Tyre smoke: the engine's volumetric smoke for the player on the full route, simple sprites on Low and for rivals.
+* Before and after pictures: window.nest.freeze(true) stops driving, effects, camera and clouds but keeps drawing. Speed blur is the exception: it smears motion between pictures, so its pair is taken while driving, a moment apart.
+* Browser tests wait for driving time (stepper.time), not wall time: software drawing in the tests runs the game well below real time.
+* Sound (src/audio/sound.js): Web Audio only. Engine with five automatic gears, tyres by surface and slip, wind, nitro whoosh, barrier scrape that follows every contact and grinds much harder in the outer barrier slowdown, impact thud, countdown beeps. Master, Engine, Effects volumes. Starts on the first key or tap. No rival engine sounds (simplified).
+* Settings: volumes, quality (reloads the game), reduced motion (device, on, off; applied live), steering help, the catch up note, clearing best times needs a 1.2 s hold.
+* First start: with no saved quality and no ?q, the title measures 3 s of frames on Medium; over 22 ms a frame it saves Low and reloads once, with a note on the title. High is never chosen automatically.
+* Controls card before the first race only (remembered). Also under Controls on the title.
+* Touch: steer buttons on the left, brake, drift and nitro on the right, automatic throttle, pause and back on road at the top; all at least 56 px; portrait asks to turn the phone. ?touch forces it on a desktop for checks.
+* Colour safe: the map shows the player as an arrow and rivals as numbered circles; the nitro bar says NITRO, NITRO FULL or NITRO ON.
+* Not built from the brief: the camera choice (bonnet, close behind; key C), the loading bar turning into the Start button, gliding settings tabs.
 
 ## Known problems
 * Direct3D warning X4122 inside three.js packing.glsl: accepted by the owner.

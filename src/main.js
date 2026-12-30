@@ -14,6 +14,7 @@ import { ZONES } from '../engine/track.js';
 import { buildCircuit } from './world/circuit.js';
 import { buildScenery } from './world/scenery.js';
 import { loadLogos, brandArt } from './world/brandArt.js';
+import { createEffects } from './world/effects.js';
 import { buildPlayerCar } from './world/playerCar.js';
 import { buildRivalCar, buildGhost } from './world/rivalCars.js';
 import { chaseCamera } from './world/chaseCamera.js';
@@ -25,10 +26,15 @@ import { createScreens } from './ui/screens.js';
 import { createDebugPanel } from './ui/debugPanel.js';
 import { createSliders, loadTuning } from './ui/sliders.js';
 import { store } from './ui/store.js';
+import { createMenus } from './ui/menus.js';
+import { createSound } from './audio/sound.js';
+import { touchControls, touchFirst } from './input/touch.js';
 
 const query = new URLSearchParams(location.search);
 const freeAt = query.has('s') ? Number(query.get('s')) : query.has('auto') || query.has('shot') ? 90 : null;
-const shot = query.has('shot'), quality = ['low', 'medium', 'high'].includes(query.get('q')) ? query.get('q') : 'medium';
+const LEVELS = ['low', 'medium', 'high'], shot = query.has('shot');
+const quality = LEVELS.includes(query.get('q')) ? query.get('q') : LEVELS.includes(store.get('quality')) ? store.get('quality') : 'medium';
+const measureFirst = !query.has('q') && !shot && freeAt === null && !query.has('auto') && store.get('quality') === null;
 // brief section 9. full: the engine's whole picture (reflections, haze, rays, blur); otherwise the light route
 const QUALITY = {
 	high: { ratio: 1.5, shadow: 2048, mirror: 256, player: .02, rival: .035, full: true },
@@ -39,7 +45,20 @@ const Q = { ...QUALITY[quality], ...(query.has('nomirror') ? { mirror: 0 } : {})
 const full = query.has('full') || (!query.has('light') && !shot && Q.full);
 let auto = query.has('auto');
 const ui = document.getElementById('ui'), loading = document.getElementById('loading');
-await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // let "Building the circuit" show first
+const loadFill = document.getElementById('loadFill'), loadText = document.getElementById('loadText');
+// the loading bar: each step is drawn before the next heavy one starts
+const progress = async (k, text) => { if (loadFill) loadFill.style.width = `${Math.round(k*100)}%`; if (loadText) loadText.textContent = text; await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); };
+await progress(.03, 'Starting');
+
+// no WebGL 2: say so clearly and stop
+const hasGl2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+if (!hasGl2) {
+	loading.hidden = true;
+	const box = document.createElement('div'); box.className = 'noGl';
+	box.innerHTML = '<div><h1>This game needs WebGL 2</h1><p>Your browser or graphics driver does not offer WebGL 2, so the 3D picture cannot be drawn.</p><p>Try an up to date Chrome, Edge or Firefox, check that hardware acceleration is turned on in the browser settings, and update the graphics driver.</p></div>';
+	document.body.append(box); window.nestNoGl = true;
+	await new Promise(() => {}); // nothing more to do
+}
 
 // renderer and the engine. The light route by default: no reflections or full screen passes
 const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance', antialias: true, preserveDrawingBuffer: shot });
@@ -51,17 +70,41 @@ if (!full || !Q.mirror) { R.on.mirror.value = 0; carOn.mirror.value = 0; }
 if (!full) { for (const k of ['mirror', 'parallax', 'ripples', 'smoke', 'haze', 'rays', 'blur']) R.on[k].value = 0; carOn.mirror.value = 0; }
 
 const P = loadTuning();
+if (store.get('assist') !== null) P.assist = store.get('assist');
+await progress(.08, 'Laying out the circuit');
 const world = thousandHills();
+await progress(.14, 'Printing the NEST Gates panels');
 const logos = await loadLogos(), art = brandArt(logos, renderer);
+await progress(.22, 'Building the hills, the lake and the tunnel');
 const circuit = buildCircuit(scene, art, world, { quality });
+await progress(.55, 'Planting tea, trees and the town');
 const scenery = buildScenery(scene, art, circuit, { quality });
+await progress(.75, 'Building the cars');
 const playerLook = buildPlayerCar(race, { logos, detail: Q.player }); // first: the player is the hero
+await progress(.86, 'Building the rivals');
 const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r, { logos, detail: Q.rival }));
 const ghostLook = buildGhost(scene, playerLook.car);
+await progress(.95, 'Warming up');
+// reduced motion: no camera shake, no streaks, no blur
+const motionSetting = () => store.get('reduced') ?? 'auto';
+const wantsReduced = () => query.has('reduced') || motionSetting() === 'on' || (motionSetting() === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+let reduced = wantsReduced();
+if (reduced) R.on.blur.value = 0;
+const fx = createEffects(scene, race, world.road, { reduced, smoke: full });
+const applyReduced = () => { reduced = wantsReduced(); fx.reduced = reduced; R.on.blur.value = full && !reduced ? 1 : 0; };
+fx.setScale(innerHeight); addEventListener('resize', () => fx.setScale(innerHeight));
+const rush = document.createElement('div'); rush.className = 'rush'; ui.prepend(rush); // the nitro speed streaks round the edges
 for (const l of rivalLooks) l.car.visible = false;
 
 // the screens and displays
-const hud = createHud(ui), raceHud = createRaceHud(ui, world.road), screens = createScreens(ui), debug = createDebugPanel(ui), sliders = createSliders(ui, P);
+const hud = createHud(ui), raceHud = createRaceHud(ui, world.road);
+// touch sits under the menus
+const touch = touchControls(ui, (t, values) => { stopAuto(); stepper.push(t, (inp) => Object.assign(inp, values)); }, { onPause: () => pause() });
+const screens = createScreens(ui), debug = createDebugPanel(ui), sliders = createSliders(ui, P);
+const menus = createMenus(screens, { logoUrl: `${import.meta.env?.BASE_URL ?? './'}logos/rally.png` });
+const volumes = { master: .8, engine: .8, effects: .8, ...(store.get('volumes') ?? {}) };
+const sound = createSound({ volumes });
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => sound.unlock(), true);
 raceHud.show(false);
 
 // the game
@@ -72,6 +115,11 @@ const bestKey = (s) => s.mode === 'race' ? s.difficulty : 'trial';
 const autoDriver = () => createRival(world, sim.line, sim.profile, P, { skill: .95, drift: .8, nitro: .9, errors: 0, seed: 3 });
 const stopAuto = () => { if (auto && sim) { auto = false; sim.player.driver = null; } };
 
+let seenControls = !!store.get('seenControls');
+function begin(mode, difficulty) {
+	if (seenControls) return start(mode, difficulty);
+	menus.controls({ onGo: () => { seenControls = true; store.set('seenControls', true); start(mode, difficulty); } });
+}
 function start(mode = choice.mode, difficulty = choice.difficulty) {
 	if (mode !== 'free') choice = { mode, difficulty };
 	sim = createRaceSim(world, P, { mode, difficulty, seed: (Date.now() % 100000) + 1, ghost: mode === 'trial' ? store.get('ghost') : null, freeAt: mode === 'free' ? freeAt : null });
@@ -82,28 +130,53 @@ function start(mode = choice.mode, difficulty = choice.difficulty) {
 	});
 	for (const l of rivalLooks) l.car.visible = looks.some((q) => q.car === l.car);
 	screens.close(); paused = false; doneAt = null; freshBest = false;
-	raceHud.show(!shot); hud.show(true);
+	raceHud.show(!shot); hud.show(true); touch.show(touchFirst() && !shot);
 	stepper.resync(performance.now()); frameSnap = true;
 }
 function toMenu() {
 	sim = null; paused = false; raceHud.show(false); hud.show(false); ghostLook.visible = false;
 	for (const l of rivalLooks) l.car.visible = false;
-	const best = store.get('best') ?? {};
-	screens.show((p) => {
-		screens.el('h1', 'title', p, 'NEST Gates Rally');
-		screens.el('p', 'sub', p, 'Thousand Hills · 3 laps · drift to earn nitro, burn it to pass');
-		for (const [label, mode, difficulty, key] of [['Race on Easy', 'race', 'easy', 'easy'], ['Race on Normal', 'race', 'normal', 'normal'], ['Race on Hard', 'race', 'hard', 'hard'], ['Time trial', 'trial', 'normal', 'trial']]) {
-			const b = screens.button(p, label, () => start(mode, difficulty), mode === choice.mode && (mode === 'trial' || difficulty === choice.difficulty) ? 'primary' : '');
-			b.dataset.mode = key;
-			if (best[key]) screens.el('span', 'best', b, `best lap ${clock(best[key])}`);
-		}
-		screens.el('p', 'keysHelp', p, 'Q accelerate · W nitro · S brake, or drift while steering · arrows steer · Esc pause');
+	touch.show(false); parkCar();
+	menus.title({ best: store.get('best') ?? {}, choice, onStart: begin, onSettings: openSettings, onControls: () => menus.controls({ onGo: toMenu, goText: 'Back' }) });
+	if (qualityNote) { screens.el('p', 'note', screens.layer.querySelector('.panel'), qualityNote); }
+}
+// the car on the grid behind the title
+function parkCar() {
+	const s = 74, [x, y, z] = world.road.at(s, -2.4);
+	playerLook.car.position.set(x, y, z); playerLook.car.rotation.set(0, -world.road.heading(s), 0, 'YXZ');
+	for (const f of playerLook.flames) f.power.value = 0;
+}
+function openSettings() {
+	menus.settings({
+		values: { ...volumes, quality, reduced: motionSetting(), assist: P.assist ? 1 : 0 },
+		onChange(key, v) {
+			if (key in volumes) { volumes[key] = v; sound.setVolume(key, v); store.set('volumes', volumes); }
+			else if (key === 'quality') { store.set('quality', v); if (v !== quality) { const u = new URL(location.href); u.searchParams.delete('q'); location.replace(u); } }
+			else if (key === 'reduced') { store.set('reduced', v); applyReduced(); }
+			else if (key === 'assist') { P.assist = v; store.set('assist', v); }
+		},
+		onBack: toMenu,
+		onClearBest: () => { store.set('best', {}); store.set('ghost', null); },
 	});
-	screens.layer.querySelector('button.primary')?.focus();
+}
+// first start: measure real frame time for a few seconds behind the title. If Medium is slow here, choose Low
+let qualityNote = store.get('qualityNote');
+if (qualityNote) store.set('qualityNote', null);
+const firstMeasure = measureFirst ? { frames: 0, ms: 0, from: performance.now() + 1500 } : null;
+function measure(now, dt) {
+	if (!firstMeasure || firstMeasure.done || now < firstMeasure.from) return;
+	firstMeasure.frames++; firstMeasure.ms += dt*1000;
+	if (now - firstMeasure.from < 3000) return;
+	firstMeasure.done = true;
+	const avg = firstMeasure.ms/firstMeasure.frames;
+	if (avg > 22 && quality !== 'low') {
+		store.set('quality', 'low'); store.set('qualityNote', `Low quality was chosen because Medium drew a picture every ${avg.toFixed(0)} ms on this computer. You can change it in Settings.`);
+		if (!sim) location.reload();
+	} else store.set('quality', quality);
 }
 const pause = (on = !paused) => {
 	if (!sim || sim.done) return;
-	paused = on;
+	paused = on; touch.show(!paused && touchFirst() && !shot);
 	if (paused) screens.pause({ onResume: () => pause(false), onRestart: () => start(), onMenu: toMenu });
 	else { screens.close(); stepper.resync(performance.now()); }
 };
@@ -169,7 +242,9 @@ const cpu = { steps: 0, sim: 0, draw: 0, frames: 0 }; // milliseconds spent in t
 const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, createCar(world, { s, d, v: 40/3.6 })); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
 // all cars together near a metre, driving (frame time checks with four cars)
 const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: i % 2 ? 3 : -3, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
-window.nest = { cpu, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
+// freeze: the picture stays still (driving and effects stop) while it keeps drawing, for before and after pictures
+let frozen = false;
+window.nest = { fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
 if (freeAt !== null) start('free'); else toMenu();
 renderer.setAnimationLoop((now) => {
 	const t0 = performance.now();
@@ -178,22 +253,28 @@ renderer.setAnimationLoop((now) => {
 	if (p.values && p.changed && (!kb.held() || p.values.throttle || p.values.brake || p.values.steer)) { stopAuto(); stepper.push(now, (inp) => Object.assign(inp, p.values)); }
 	if (p.pressed.includes(9)) pause();
 	let steps = 0;
-	if (sim && !paused && !shot) steps = stepper.advance(now); else stepper.resync(now);
+	if (sim && !paused && !shot && !frozen) steps = stepper.advance(now); else stepper.resync(now);
 	const t1 = performance.now();
 	const a = shot ? 1 : stepper.alpha;
+	const still = paused || frozen; // nothing on screen moves: paused, or frozen for a picture
 	if (sim) {
 		for (const l of looks) {
 			const c = l.sim.c, w = l.was;
 			const r = { ...c, x: w.x + (c.x - w.x)*a, y: w.y + (c.y - w.y)*a, z: w.z + (c.z - w.z)*a, thN: lerpAngle(w.thN, c.thN, a), thM: lerpAngle(w.thM, c.thM, a), v: w.v + (c.v - w.v)*a };
 			l.r = r;
-			updateShow(l.show, r, paused ? 0 : dt, world.road);
+			updateShow(l.show, r, still ? 0 : dt, world.road);
 			l.car.position.set(r.x, r.y, r.z);
 			l.car.rotation.set(l.show.roll, -r.thN, l.show.slope + l.show.pitch, 'YXZ');
-			l.car.roll(paused ? 0 : r.v*dt, -l.show.steerShow);
+			l.car.roll(still ? 0 : r.v*dt, -l.show.steerShow);
 			for (const f of l.flames) f.power.value = c.power;
 		}
 		const me = looks.find((l) => l.sim.player);
-		cam.update(me.r, P, dt, frameSnap); frameSnap = false;
+		cam.update(me.r, P, frozen ? 0 : dt, frameSnap); frameSnap = false;
+		fx.update(looks.map((l) => ({ c: l.sim.c, car: l.car, player: l.sim.player })), paused || shot || frozen ? 0 : dt);
+		if (!paused && !frozen) sound.update(sim.player.c, stepper.input, sim, dt);
+		sound.hush(paused || shot);
+		if (!frozen) fx.applyShake(camera);
+		rush.style.opacity = reduced ? 0 : (sim.player.c.power*.85).toFixed(3);
 		hud.update(sim.player.c, dt);
 		raceHud.update(sim, dt);
 		debug.update(sim.player.c, { show: me.show, length: world.road.length, zone: world.surf.zoneAt(sim.player.c.s).name, steps }, dt);
@@ -206,18 +287,24 @@ renderer.setAnimationLoop((now) => {
 			screens.results(sim, { onAgain: () => start(), onMenu: toMenu, best: freshBest ? `New best lap: ${clock(sim.player.best)}` : null });
 		}
 	} else {
-		// behind the menu: the camera circles slowly round the start
-		const t = now/1000*.05, [x, y, z] = world.road.at(90, 0);
-		camera.position.set(x + Math.cos(t)*22, y + 6, z + Math.sin(t)*22); camera.lookAt(x, y + 1, z);
+		// behind the title: the camera circles slowly round the parked car
+		const t = now/1000*.12 + 2.2, c = playerLook.car.position;
+		camera.position.set(c.x + Math.cos(t)*8.5, c.y + 2, c.z + Math.sin(t)*8.5);
+		// look a little to the car's left on screen, so it sits in the right half, clear of the menu
+		const rx = Math.sin(t), rz = -Math.cos(t);
+		camera.lookAt(c.x - rx*2.6, c.y + .8, c.z - rz*2.6);
+		if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
+		measure(now, dt);
+		sound.hush(true); // quiet behind the title
 	}
 	// the tunnel: darker and dustier inside, faded over about 0.3 s, always back to the old values outside
 	const inTunnel = sim ? (() => { const s = world.road.locate(camera.position.x, camera.position.z, sim.player.c.s - 6).s; return s > TUNNEL.from - 3 && s < TUNNEL.to - 6 ? 1 : 0; })() : 0;
 	dark += (inTunnel - dark)*(1 - Math.exp(-dt/.3*3));
 	scene.environmentIntensity = sky*(1 - dark*.75); race.haze.value = haze + dark*.03;
-	race.update(paused || !sim ? 0 : dt);
+	race.update(still || !sim ? 0 : dt);
 	const t2 = performance.now();
 	if (full) race.render(); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
 	cpu.frames++; cpu.steps += steps; cpu.sim += t1 - t0; cpu.draw += performance.now() - t2;
-	if (frame++ === 1) { loading.hidden = true; window.nestLoaded = true; }
+	if (frame++ === 1) { loadFill.style.width = '100%'; loadText.textContent = 'Ready'; loading.classList.add('done'); setTimeout(() => { loading.hidden = true; }, 380); window.nestLoaded = true; }
 	if (shot && frame === 12) window.nestShotReady = true;
 });

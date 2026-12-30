@@ -19,8 +19,13 @@ test('menu, lights, race with rivals, pause, results', async ({ page }) => {
 	await expect(page.locator('.panel h1')).toHaveText('NEST Gates Rally');
 	await page.screenshot({ path: 'shots/menu.png' });
 	await noDashes(page);
-	// keyboard only: down to Hard, Enter
+	// keyboard only: down to Hard, Enter. Before the first race the controls card shows: Enter starts
 	await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+	await expect(page.locator('.controlsCard')).toBeVisible();
+	await expect(page.locator('.controlsCard')).toContainText('accelerate');
+	await page.screenshot({ path: 'shots/controls.png' });
+	await noDashes(page);
+	await page.keyboard.press('Enter');
 	await page.waitForFunction(() => window.nest.sim?.lights >= 3, null, { timeout: 60000 });
 	await page.screenshot({ path: 'shots/lights.png' });
 	const grid = await page.evaluate(() => ({ mode: window.nest.sim.mode, difficulty: window.nest.sim.difficulty, cars: window.nest.sim.cars.length, place: window.nest.sim.player.place }));
@@ -52,6 +57,7 @@ test('time trial: a ghost after one lap, saved for next time', async ({ page }) 
 	await page.goto('/?q=low');
 	await loaded(page);
 	await page.locator('button[data-mode=trial]').click();
+	await page.locator('button[data-mode=go]').click(); // the controls card, before the first race
 	await page.waitForFunction(() => window.nest.sim?.state === 'racing', null, { timeout: 60000 });
 	await page.evaluate(() => window.nest.run(55));
 	const g = await page.evaluate(() => ({ lap: window.nest.sim.player.lap, ghost: window.nest.sim.ghost?.time ?? null, saved: !!localStorage.getItem('nestRally.ghost') }));

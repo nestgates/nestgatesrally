@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "node scripts/vitest.js",
     "shots": "playwright test",
-    "check": "npm test && npm run names && npm run build && npm run shots",
+    "check": "npm test && npm run names && npm run build && npm run shots && npm run dist",
+    "dist": "playwright test -c playwright.dist.config.js",
+    "serve": "node scripts/serve.js",
     "names": "node scripts/checkNames.js"
   },
   "dependencies": {

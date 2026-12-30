@@ -10,7 +10,7 @@ export function createScreens(root) {
 	const open = (build) => {
 		layer.innerHTML = ''; layer.hidden = false;
 		const panel = el('div', 'panel', layer); build(panel);
-		current = panel; panel.querySelector('button')?.focus();
+		current = panel; panel.querySelector('button')?.focus({ preventScroll: true });
 	};
 	const close = () => { layer.hidden = true; layer.innerHTML = ''; current = null; };
 	const button = (parent, text, go, cls = '') => { const b = el('button', 'btn ' + cls, parent, text); b.type = 'button'; b.addEventListener('click', () => go()); return b; };
