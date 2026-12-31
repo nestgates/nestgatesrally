@@ -36,7 +36,7 @@ The controls are shown once before the first race, and again under Controls on t
 
 Master, Engine, Effects and Music volume; quality Low, Medium or High (the game restarts with the new level); reduced motion (no camera shake, speed blur or streaks); steering help; touch corner speed; clearing best times (hold the button). On the very first start the game measures a few seconds of frames and picks Low if Medium is too slow on that computer.
 
-The sound effects are made in code with Web Audio: engine, tyres by surface, wind, nitro, barrier scraping, impacts and the countdown. The music is the owner's seven songs (`public/music`, copied from `music/` with plain file names): UMUDIHO on the title, the other six shuffled in races, the next one when a song ends, never the same twice in a row, lower when paused. A song loads only when it starts. The engine and effects start quieter (0.5 and 0.55) so the music carries the game; Master, Engine, Effects and Music each have a slider. Browsers that cannot play AAC in m4a (some Linux builds) play no music and work as before. `npm run serve` (and the two .bat files) send songs in parts, as browsers ask for them.
+The sound effects are made in code with Web Audio: engine, tyres by surface, wind, nitro, barrier scraping, impacts and the countdown. The music is seven songs made by NEST Gates (`public/music`, copied from `music/` with plain file names): UMUDIHO on the title, the other six shuffled in races, the next one when a song ends, never the same twice in a row, lower when paused. A song loads only when it starts. The engine and effects start quieter (0.5 and 0.55) so the music carries the game; Master, Engine, Effects and Music each have a slider. Browsers that cannot play AAC in m4a (some Linux builds) play no music and work as before. `npm run serve` (and the two .bat files) send songs in parts, as browsers ask for them.
 
 ## On a website
 
@@ -59,5 +59,5 @@ The built game in `dist` uses relative addresses only, so the whole folder can b
 * three.js 0.186.1 (MIT).
 * Montserrat (variable, Latin), by the Montserrat Project Authors, SIL Open Font License 1.1: `public/fonts/montserrat.woff2` with its licence in `public/fonts/OFL.txt`.
 * NEST Gates logos belong to NEST Gates. The copies in `public/logos` are trimmed from the originals in `brand/` by `scripts/trimLogos.js`, and the two icons are made no larger than 1.25 times the largest size the game draws them, which keeps them sharp and the download small.
-* Music: UMUDIHO, Rally Till The Finish, Rally Till The Finish II, Hard Roads, Rally with my Side, Wheels In Hills and Wheels In Hills II, supplied by the owner (author and licence to be added).
+* Music: UMUDIHO, Rally Till The Finish, Rally Till The Finish II, Hard Roads, Rally with my Side, Wheels In Hills and Wheels In Hills II, made by NEST Gates, free to publish.
 * Built by NEST Gates, https://nestgates.site

@@ -186,7 +186,7 @@ The nitro bar is lime, glows when full and shows drift gain as it is earned. It 
 * Menus work with keyboard, gamepad and touch, with visible focus.
 * Small interface motion where it helps: the loading bar turns into the Start button, tabs in settings glide, switches squash slightly, and clearing best times needs a hold. Nothing more.
 * Respect reduced motion: no camera shake, no blur, no flashes.
-* Sound is made in code with Web Audio: engine following revs and load, tyre noise by surface and slip, nitro whoosh, wind, gravel, impacts, countdown. Music: the owner's own songs in `music/` (UMUDIHO on the title, the other six shuffled in races), with their own Music slider; the engine and effects start quieter under them. Separate Master, Engine, Effects and Music sliders. Start audio only after a tap or key. No music the owner has no rights to.
+* Sound is made in code with Web Audio: engine following revs and load, tyre noise by surface and slip, nitro whoosh, wind, gravel, impacts, countdown. Music: seven songs made by NEST Gates, free to publish, in `music/` (UMUDIHO on the title, the other six shuffled in races), with their own Music slider; the engine and effects start quieter under them. Separate Master, Engine, Effects and Music sliders. Start audio only after a tap or key. No music the owner has no rights to.
 
 ## 9. Quality levels and speed
 
