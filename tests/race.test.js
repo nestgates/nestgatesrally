@@ -126,6 +126,26 @@ describe('the start', () => {
 		expect(good.v).toBeGreaterThan(early.v + 5);
 		expect(early.v).toBeGreaterThan(60); // slower, but still racing
 	});
+	it('free driving has no start, so no perfect start', () => {
+		const sim = createRaceSim(W, P, { mode: 'free', freeAt: 200 }); let perfect = false;
+		for (let i = 0; i < 240; i++) { sim.step(DT, { throttle: 1, analog: false }); if (sim.events.some((e) => e.type === 'perfectStart')) perfect = true; }
+		expect(perfect).toBe(false);
+	});
+});
+
+describe('near misses', () => {
+	it('a normal race with the rough keyboard driver gives about 1 to 4 near misses on average', () => {
+		const counts = [];
+		for (const seed of [1, 2, 3, 4, 5, 6]) {
+			let n = 0;
+			runRace('normal', seed, rough(), { watch: (sim) => { for (const e of sim.events) if (e.type === 'nearMissCar' && e.car.player) n++; } });
+			counts.push(n);
+		}
+		const mean = counts.reduce((a, b) => a + b, 0)/counts.length;
+		report['near misses in six normal races'] = counts;
+		expect(mean).toBeGreaterThanOrEqual(.8); expect(mean).toBeLessThanOrEqual(4);
+		expect(Math.max(...counts)).toBeLessThanOrEqual(6);
+	});
 });
 
 describe('laps, positions and nitro sources', () => {

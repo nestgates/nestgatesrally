@@ -9,7 +9,8 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 * Phase 4: effects built and checked (tests/e2e/effects.spec.js). Committed together with the first Phase 5 screens, because both touch main.js; the phase4 tag sits on that commit.
 * Phase 4: tag phase4 (f93d322).
 * Phase 5: done (f93d322, 1b3f73a, tag phase5).
-* Phase 6: done (tag phase6). Full check passed on 31 Dec 2026: 126 unit tests, file names, build, 22 browser checks, whole races from the built game in dist on Easy, Normal, Hard and time trial. 20 minute soak passed. Waiting for the owner's review.
+* Phase 6: done (tag phase6). Full check passed on 31 Dec 2026: 126 unit tests, file names, build, 22 browser checks, whole races from the built game in dist on Easy, Normal, Hard and time trial. 20 minute soak passed. Approved by the owner.
+* Polish round (31 Dec 2026): look items 1 to 9, free drive without perfect start, near misses tuned, camera on C, StartOnPhone.bat. No driving change: the locked laps are unchanged to the hundredth. Waiting for the owner's review.
 
 ## Locked driving reference (8dea33a), alone on the track, best flying lap
 | Driver | Lap | Must stay within |
@@ -68,11 +69,17 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 * Gamepad in the menus: d pad moves the focus (left and right change a slider), A presses, B goes back, Start resumes.
 * Speed after Phases 4 and 5 (Intel 0x7D67, 1280 by 720, 4 cars bunched, frame cap off), metres 60, 430, 740, 1130, 1450: Medium 13.3, 15.0, 14.8, 16.4, 13.8 ms (average 14.7); Low 6.7, 7.2, 8.7, 7.2, 6.6 ms; High 27 to 43 ms. With a normal 60 Hz cap: Low drops no frames; Medium drops none at 60, 430 and 740 m, 2.2 percent at 1450 m and 7.8 percent on the lake at 1130 m (four cars spraying). Probes with single engine effects off (ripples, smoke, haze, parallax) each saved under 1 ms there, so nothing was removed; rival spray was thinned instead.
 * Soak, 20 minutes on the Intel chip at 60 Hz, Medium, 9 races back to back with the menu between: frame time flat at 17.6 ms (one display frame), JavaScript memory cycling 50 to 75 MB with no upward trend, GPU geometries 287 and textures 53 throughout, shader programs 48 then 49, page elements constant. shots/soak.json.
-* Not built from the brief: the camera choice (bonnet, close behind; key C), the loading bar turning into the Start button, gliding settings tabs.
+* Not built from the brief: the loading bar turning into the Start button, gliding settings tabs.
+* Polish round, look: wheel spray is now sheets of spray fanned out behind each wheel on the water, small droplet streaks and a light mist (src/world/effects.js); sparks and nitro embers are short bright streaks along their travel. The lake is dark and reflective with a sand and mud shore. The player car is white with a near black roof, one lime stripe over bonnet and roof (roofStripe in playerCar.js, because the hatch roof is glass in car.js), the emblem alone on both doors, and a still reflection map taken once from the circuit (circuitReflections), not live reflections. Crowd: instanced people with heads, shoulders, arms and four poses (waving, flag, arms up) moved in the vertex shader. Trees: eucalyptus with slim pale trunks and dark blue green leaves, five shapes. Road: asphalt cleaned in a wrapper of the engine shader (cleanAsphalt in circuit.js, race.js untouched), rubber tracks on the racing line, cracks only in three worn patches. Sky zenith 0x4673ad, horizon 0xd3dde6, haze rings over the far hills. Boards with the emblem use the icon alone beside the name.
+* Near misses: a rival passed within 1.9 to 5 m sideways and 10 m along, above 90 km/h. Simulated Normal races give 0 to 4, about 1.5 on average (tests/race.test.js).
+* Camera: C or gamepad Y cycles chase, close behind, bonnet; the choice is saved.
+* StartOnPhone.bat: serve.js --lan on port 4318, all network cards, prints this computer's home network addresses. Off unless started; closing the window stops it.
+* Speed after the polish round (Intel 0x7D67, 1280 by 720, four cars bunched, frame cap off), metres 60, 430, 740, 1130, 1450: Medium 14.1, 14.2, 15.4, 12.9, 12.4 ms (average 13.8); Low 7.5, 7.3, 8.3, 6.1, 6.4 ms.
+* The built game check waits up to 180 s for the lights: the software drawing used by the checks is now near 1 s a frame on Low, and the lights need about 60 frames.
 
 ## Known problems
 * Medium drops 7.8 percent of frames at 60 Hz on the lake (metre 1130) with four cars together, 2.2 percent at 1450. Average frame time meets the target.
 * High runs 27 to 43 ms on this Intel chip: it is for faster graphics cards.
-* Near misses with cars almost never trigger in races (0 in a sampled Normal race).
+* Some races still have no near miss at all (about one in six simulated Normal races).
 * The drift and nitro test bot hits the barrier once a lap near metre 1023 (see Decisions).
 * Direct3D warning X4122 inside three.js packing.glsl: accepted by the owner.

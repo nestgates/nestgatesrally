@@ -7,6 +7,7 @@ An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), thro
 * Double click `StartGame.bat`. It needs Node.js. The first time it installs the packages and builds the game; then it serves `dist` at http://localhost:4317/ and opens your browser. Close its window to stop the game.
 * Or by hand: `npm install`, `npm run build`, `npm run serve`.
 * After changing the code, run `npm run build` again: StartGame.bat only builds when `dist` is missing.
+* On a phone: double click `StartOnPhone.bat`. It serves the built game on your home network and prints the address to type into the phone's browser (for example http://192.168.1.20:4318/). The phone must be on the same home network. If Windows asks whether Node.js may use the network, allow Private networks only. Nothing is shared until you start it, and closing its window stops it.
 * For development: `npm run dev`.
 * The game needs WebGL 2 (any recent Chrome, Edge or Firefox). Without it, it says so.
 
@@ -18,10 +19,11 @@ An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), thro
 | Steer | left and right arrows, or A and D |
 | Drift | Space |
 | Back on the road | R |
+| Camera: chase, close behind, bonnet | C |
 | Pause | Escape |
 | Tuning sliders, debug panel | T, F2 |
 
-Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, X back on the road, Start pauses.
+Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, X back on the road, Y changes the camera, Start pauses.
 
 Touch (phones and tablets, held sideways): steer on the left; brake, drift and nitro on the right; the car accelerates by itself.
 

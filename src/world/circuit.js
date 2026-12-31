@@ -6,6 +6,7 @@ import * as R from '../../engine/race.js';
 import { POINTS, ZONES } from '../../engine/track.js';
 import { LAKE } from '../driving/surfaces.js';
 import { INK } from './brandArt.js';
+import { racingLine } from '../race/racingLine.js';
 
 export const BARRIER_D = 9; // the barrier face, metres from the middle. Must match surfaces.js
 export const PANEL = { length: 3.84, height: .96, gap: .06 }; // printed faces are 4 by 1
@@ -52,14 +53,18 @@ function makeHeight(road, near) {
 }
 // colours: green shelves, red earth on the steps between them, sand at the lake, red earth near the tea fields
 function makeColor(height, near) {
-	const shelf = [new T.Color(0x4a7a2c), new T.Color(0x56843a), new T.Color(0x628c3e), new T.Color(0x41712c)], riser = new T.Color(0x8e4a2b), sand = new T.Color(0xa58f68), mud = new T.Color(0x6e5a40), tmp = new T.Color();
+	const shelf = [new T.Color(0x4a7a2c), new T.Color(0x56843a), new T.Color(0x628c3e), new T.Color(0x41712c)], riser = new T.Color(0x8e4a2b), sand = new T.Color(0xc2a878), wetSand = new T.Color(0x7a6448), mud = new T.Color(0x4a3e30), tmp = new T.Color();
+	const atLake = (x, z) => hypot((x - LAKE.x)/(LAKE.width/2), (z - LAKE.z)/(LAKE.length/2)) < 1.6;
 	return (x, z, y) => {
-		if (y < -.6) return mud.getHex(); if (y < .2) return sand.getHex();
+		// the shore: dark mud under the water, a wet band at the waterline, pale dry sand above it fading into the grass
+		if (y < -.9) return mud.getHex();
+		if (y < .25) return tmp.copy(mud).lerp(wetSand, R.smooth(-.9, .1, y)).getHex();
 		const e = 1.2, slope = hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e))/(2*e);
 		const band = floor(y/2.6), pick = shelf[((band % 4) + 4) % 4];
 		tmp.copy(pick).lerp(riser, R.smooth(.35, .9, slope)*.85);
 		const { s, dist } = near(x, z), zone = zoneOf(s).name;
 		if (zone === 'Tea fields' && dist < 30) tmp.lerp(riser, .25*(1 - R.smooth(16, 30, dist)));
+		if (atLake(x, z) && y < 3.4) tmp.lerp(y < .7 ? tmp.clone().copy(wetSand).lerp(sand, R.smooth(.25, .7, y)) : sand, 1 - R.smooth(2, 3.4, y));
 		return tmp.getHex();
 	};
 }
@@ -185,11 +190,65 @@ function buildDirtFades(road, group) {
 	}
 }
 
+// The racing surface: clean dark asphalt, rubber laid down in two tyre tracks along the racing line, and the engine's
+// cracks only in a few worn patches. The engine's asphalt shader is extended after it is built, not changed.
+// line: the racing line offset (metres right of the middle) every 2 m
+const WORN = [[368, 398], [903, 926], [1554, 1576]];
+function lineTexture(line, n) {
+	const data = new Uint8Array(n);
+	for (let i = 0; i < n; i++) data[i] = Math.round(R.clamp((line(i*2) + 8)/16)*255);
+	const t = new T.DataTexture(data, n, 1, T.RedFormat, T.UnsignedByteType);
+	Object.assign(t, { wrapS: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearFilter, needsUpdate: true });
+	return t;
+}
+function cleanAsphalt(material, line, length) {
+	const n = Math.round(length/2), tex = lineTexture(line, n), old = material.onBeforeCompile, key = material.customProgramCacheKey();
+	const worn = WORN.map(([a, b]) => `smoothstep(${a - 6}., ${a + 2}., vRoad.y)*smoothstep(${b + 6}., ${b - 2}., vRoad.y)`).join(' + ');
+	const swap = (src, a, b) => { if (!src.includes(a)) throw new Error(`the engine asphalt shader changed: ${a.slice(0, 40)}`); return src.replace(a, b); };
+	material.onBeforeCompile = (s, r) => {
+		old.call(material, s, r);
+		s.uniforms.rcLineTex = { value: tex };
+		let f = s.fragmentShader;
+		// cracks are only deep (parallax) and dark inside the worn patches
+		f = swap(f, 'float high(vec2 p,vec2 a,vec2 b){return textureGrad(rcRoad,p/rcTile,a,b).r;}',
+			'uniform sampler2D rcLineTex; float rcWorn; float high(vec2 p,vec2 a,vec2 b){vec4 q=textureGrad(rcRoad,p/rcTile,a,b); return q.r+.6*q.g*(.6+.8*q.b)*(1.-rcWorn);}');
+		f = swap(f, 'rcG=normalize(vNormal);', `rcWorn=clamp(${worn},0.,1.)*smoothstep(.3,.62,noise(vRoad/5.).b+.15); rcG=normalize(vNormal);`);
+		f = swap(f, '(.72+.6*noise(vRoad/31.).a)', '(.86+.28*noise(vRoad/31.).a)');
+		f = swap(f, '(.3+.5*rcR.b*f+.35*f*f)', '(.42+.34*rcR.b*f+.24*f*f)');
+		f = swap(f, 'rcR.g*0.88);}', `rcR.g*.88*rcWorn);
+			{ // rubber: two dark tracks where the tyres run on the racing line, a little darker between them
+				float L=texture(rcLineTex,vec2(vRoad.y/${(n*2).toFixed(1)},.5)).r*16.-8.,dd=vRoad.x-L;
+				float tracks=exp(-pow((abs(dd)-.8)/.3,2.)),band=exp(-pow(dd/2.4,2.)),streak=.5+.5*noise(vec2(vRoad.x*2.3,vRoad.y/11.)).b;
+				diffuseColor.rgb*=1.-(.6*tracks*streak+.2*band);
+			}}`);
+		s.fragmentShader = f;
+	};
+	material.customProgramCacheKey = () => key + 'clean';
+	return material;
+}
+
+// the sky: a soft, not too saturated blue, pale toward the horizon
+export const SKY = { zenith: 0x4673ad, horizon: 0xd3dde6 };
+// soft haze over the far hills: two see through rings in the horizon colour, thick at the foot, gone by 140 m up.
+// They only cover what is beyond them, so the circuit itself stays clear
+function farHaze(group) {
+	for (const [r, a] of [[420, .3], [680, .38]]) {
+		const m = new T.ShaderMaterial({
+			transparent: true, depthWrite: false, side: T.BackSide, fog: false,
+			uniforms: { c: { value: new T.Color(SKY.horizon) }, a: { value: a } },
+			vertexShader: 'varying float y; void main(){ y = (modelMatrix*vec4(position, 1.)).y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
+			fragmentShader: 'uniform vec3 c; uniform float a; varying float y; void main(){ gl_FragColor = vec4(c, a*(1. - smoothstep(10., 140., y))); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+		});
+		const ring = new T.Mesh(new T.CylinderGeometry(r, r, 300, 72, 1, true).translate(0, 120, 0), m);
+		ring.renderOrder = 1; ring.frustumCulled = false; group.add(ring);
+	}
+}
+
 // world: the driving world (its road has the curvature used to find the bends)
 export function buildCircuit(scene, art, world, { quality = 'medium' } = {}) {
 	const road = R.track(POINTS), L = road.length, group = new T.Group(), near = distanceField(road), bends = findBends(world.road);
 	// surfaces
-	const dirt = ZONES.find((z) => z.surface === 'dirt'), tar = R.asphalt({ width: road.width });
+	const dirt = ZONES.find((z) => z.surface === 'dirt'), tar = cleanAsphalt(R.asphalt({ width: road.width, tint: 0x72767e }), racingLine(world.road, {}).offset, L);
 	group.add(road.strip(PROFILE, tar, { from: 0, to: dirt.from }));
 	group.add(road.strip(PROFILE, R.asphalt({ lines: false, tint: 0xb5653a, depth: .055 }), { from: dirt.from, to: dirt.to }));
 	group.add(road.strip(PROFILE, tar, { from: dirt.to, to: L }));
@@ -206,12 +265,16 @@ export function buildCircuit(scene, art, world, { quality = 'medium' } = {}) {
 	}
 	far.setAttribute('color', new T.Float32BufferAttribute(fc, 3)); far.computeVertexNormals();
 	const farMesh = new T.Mesh(far, R.matte({ grain: .5, tile: 9 })); farMesh.receiveShadow = true; group.add(farMesh);
+	farHaze(group);
 	// the lake
 	const water = R.water({ width: LAKE.width, length: LAKE.length, color: 0x1f8a8a });
 	water.position.set(LAKE.x, LAKE.y, LAKE.z); group.add(water);
 	// see through water (transmission) makes three.js draw the whole scene a second time whenever the lake is in view.
 	// High keeps it; Medium and Low keep the engine's ripples on plain transparent water
-	if (quality !== 'high') Object.assign(water.material, { transmission: 0, transparent: true, opacity: .72, depthWrite: false, color: new T.Color(0x2c8f94) });
+	// A dark surface lets the sky reflection and the ripples carry the look; the shore shows through the shallows
+	if (quality !== 'high') Object.assign(water.material, { transmission: 0, transparent: true, opacity: .9, depthWrite: false, color: new T.Color(0x0f3438), envMapIntensity: 2.4, roughness: .05 });
+	// the engine's round spray points are replaced by the sheets and streaks in effects.js
+	for (const c of water.children) if (c.isPoints) c.visible = false;
 	buildBarriers(road, art, bends, group);
 	buildKerbs(road, bends, group);
 	buildStartArch(road, art, group);

@@ -11,13 +11,13 @@ import { createShow, updateShow } from './driving/show.js';
 import { createRaceSim, RIVALS } from './race/raceSim.js';
 import { createRival } from './race/rivalDriver.js';
 import { ZONES } from '../engine/track.js';
-import { buildCircuit } from './world/circuit.js';
+import { buildCircuit, SKY } from './world/circuit.js';
 import { buildScenery } from './world/scenery.js';
 import { loadLogos, brandArt } from './world/brandArt.js';
 import { createEffects } from './world/effects.js';
-import { buildPlayerCar } from './world/playerCar.js';
+import { buildPlayerCar, circuitReflections } from './world/playerCar.js';
 import { buildRivalCar, buildGhost } from './world/rivalCars.js';
-import { chaseCamera } from './world/chaseCamera.js';
+import { chaseCamera, CAMERAS, CAMERA_NAMES } from './world/chaseCamera.js';
 import { keyboard } from './input/keyboard.js';
 import { gamepad } from './input/gamepad.js';
 import { createHud } from './ui/hud.js';
@@ -65,7 +65,7 @@ const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance', anti
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .3, 1600);
 const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize(); document.body.prepend(renderer.domElement);
-const race = R.createRace(renderer, scene, camera, { height: 27, turn: -72, shadowSize: Q.shadow, mirrorSize: Math.max(16, Q.mirror) });
+const race = R.createRace(renderer, scene, camera, { height: 27, turn: -72, shadowSize: Q.shadow, mirrorSize: Math.max(16, Q.mirror), zenith: SKY.zenith, horizon: SKY.horizon });
 if (!full || !Q.mirror) { R.on.mirror.value = 0; carOn.mirror.value = 0; }
 if (!full) { for (const k of ['mirror', 'parallax', 'ripples', 'smoke', 'haze', 'rays', 'blur']) R.on[k].value = 0; carOn.mirror.value = 0; }
 // ?off=ripples,haze and so on: switch single engine effects off, for speed probes
@@ -86,6 +86,9 @@ const playerLook = buildPlayerCar(race, { logos, detail: Q.player }); // first: 
 await progress(.86, 'Building the rivals');
 const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r, { logos, detail: Q.rival }));
 const ghostLook = buildGhost(scene, playerLook.car);
+// the paint reflects the circuit: one still picture all round a place on the eucalyptus run, taken now
+const reflectFrom = world.road.at(1330, 0);
+circuitReflections(renderer, scene, [playerLook.car, ...rivalLooks.map((l) => l.car)], [reflectFrom[0], reflectFrom[1] + 1.2, reflectFrom[2]]);
 await progress(.95, 'Warming up');
 // reduced motion: no camera shake, no streaks, no blur
 const motionSetting = () => store.get('reduced') ?? 'auto';
@@ -227,6 +230,7 @@ const kb = keyboard((t, values) => { stopAuto(); stepper.push(t, (inp) => Object
 	onKey(e) {
 		if (e.code === 'KeyT') sliders.toggle();
 		else if (e.code === 'F2') { e.preventDefault(); debug.toggle(); }
+		else if (e.code === 'KeyC' && !e.repeat && sim && !paused) nextCamera();
 		else if (e.code === 'Escape') { if (sim?.done && screens.open) toMenu(); else pause(); }
 	},
 });
@@ -234,6 +238,9 @@ const pad = gamepad();
 
 // the picture
 const cam = chaseCamera(camera, world.road);
+// C or the pad's Y: chase, close behind, bonnet. The choice is kept for next time
+cam.mode = store.get('camera') ?? 'chase';
+function nextCamera() { cam.mode = CAMERAS[(CAMERAS.indexOf(cam.mode) + 1) % CAMERAS.length]; store.set('camera', cam.mode); raceHud.banner(CAMERA_NAMES[cam.mode], 1); }
 let last = performance.now(), frame = 0, dark = 0;
 const TUNNEL = ZONES.find((z) => z.name === 'Tunnel'), sky = scene.environmentIntensity, haze = race.haze.value;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a)*t;
@@ -245,8 +252,8 @@ const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, c
 // all cars together near a metre, driving (frame time checks with four cars)
 const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: i % 2 ? 3 : -3, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
 // freeze: the picture stays still (driving and effects stop) while it keeps drawing, for before and after pictures
-let frozen = false;
-window.nest = { fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
+let frozen = false, view = null;
+window.nest = { fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, view: (fn) => { view = fn; }, cam, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
 if (freeAt !== null) start('free'); else toMenu();
 renderer.setAnimationLoop((now) => {
 	const t0 = performance.now();
@@ -255,6 +262,7 @@ renderer.setAnimationLoop((now) => {
 	if (p.values && p.changed && (!kb.held() || p.values.throttle || p.values.brake || p.values.steer)) { stopAuto(); stepper.push(now, (inp) => Object.assign(inp, p.values)); }
 	if (screens.open && p.pressed.length) { if (screens.pad(p.pressed) || (p.pressed.includes(9) && paused)) { if (sim && paused) pause(false); else if (!sim || sim.done) toMenu(); } }
 	else if (p.pressed.includes(9)) pause();
+	else if (p.pressed.includes(3) && sim && !paused) nextCamera();
 	let steps = 0;
 	if (sim && !paused && !shot && !frozen) steps = stepper.advance(now); else stepper.resync(now);
 	const t1 = performance.now();
@@ -273,6 +281,7 @@ renderer.setAnimationLoop((now) => {
 		}
 		const me = looks.find((l) => l.sim.player);
 		cam.update(me.r, P, frozen ? 0 : dt, frameSnap); frameSnap = false;
+		if (view) view(camera, me.r, world.road); // a fixed camera for before and after pictures
 		fx.update(looks.map((l) => ({ c: l.sim.c, car: l.car, player: l.sim.player })), paused || shot || frozen ? 0 : dt);
 		if (!paused && !frozen) sound.update(sim.player.c, stepper.input, sim, dt);
 		sound.hush(paused || shot);

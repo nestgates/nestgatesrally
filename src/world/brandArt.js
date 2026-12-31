@@ -13,7 +13,13 @@ const image = (src) => new Promise((ok, fail) => { const i = new Image(); i.onlo
 export async function loadLogos(base = import.meta.env?.BASE_URL ?? './') {
 	const [nWave, emblem, rally] = await Promise.all(['nWave', 'emblem', 'rally'].map((n) => image(`${base}logos/${n}.png`)));
 	try { await Promise.all([document.fonts.load(FONT(800, 80)), document.fonts.load(FONT(500, 80))]); } catch { /* the fallback font is fine */ }
-	return { nWave, emblem, rally };
+	return { nWave, emblem, rally, mark: iconOf(emblem) };
+}
+// the dark icon alone: the emblem without the name under it (the name sits below 79 percent of its height). For
+// boards that write the name beside the icon, so the name is not there twice
+function iconOf(emblem) {
+	const h = Math.round(emblem.height*.79), c = document.createElement('canvas'); c.width = emblem.width; c.height = h;
+	c.getContext('2d').drawImage(emblem, 0, 0, emblem.width, h, 0, 0, emblem.width, h); return c;
 }
 
 // a logo inside a box, as large as fits, centred, at its own proportions
@@ -82,7 +88,7 @@ const PAINT = {
 	arrowRight: () => { const [c, g] = canvas(1024, 256, INK.black); chevrons(g, 1024, 256, 1); return c; },
 	arrowLeft: () => { const [c, g] = canvas(1024, 256, INK.black); chevrons(g, 1024, 256, -1); return c; },
 	// billboards, 3 by 1
-	boardEmblem: (L) => { const [c, g] = canvas(1536, 512, INK.white); logo(g, L.emblem, 300, 256, 460, 440); text(g, 'NEST Gates', 980, 210, 900, 190, { color: INK.black }); text(g, SITE, 980, 370, 700, 80, { weight: 500, color: INK.charcoal }); g.fillStyle = INK.lime; g.fillRect(0, 490, 1536, 22); return c; },
+	boardEmblem: (L) => { const [c, g] = canvas(1536, 512, INK.white); logo(g, L.mark, 300, 256, 440, 400); text(g, 'NEST Gates', 980, 210, 900, 190, { color: INK.black }); text(g, SITE, 980, 370, 700, 80, { weight: 500, color: INK.charcoal }); g.fillStyle = INK.lime; g.fillRect(0, 490, 1536, 22); return c; },
 	boardTagline: (L) => { const [c, g] = canvas(1536, 512, INK.black); logo(g, L.nWave, 230, 256, 330, 330); text(g, TAGLINE, 900, 220, 1080, 140); text(g, SITE, 900, 370, 600, 76, { weight: 500, color: INK.lime }); return c; },
 	boardRally: (L) => { const [c, g] = canvas(1536, 512, INK.black); logo(g, L.rally, 768, 230, 1380, 360); text(g, SITE, 768, 450, 600, 60, { weight: 500 }); return c; },
 	// flags: tall, 1 by 4. The name runs up the flag, read with the head tilted, as on real feather flags

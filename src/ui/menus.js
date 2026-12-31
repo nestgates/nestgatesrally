@@ -4,7 +4,7 @@ import { clock } from './raceHud.js';
 
 export const CONTROLS = [
 	['Q', 'accelerate'], ['W', 'nitro'], ['S', 'brake, or drift while steering at speed'], ['Arrows', 'steer'],
-	['Space', 'drift'], ['R', 'back on the road'], ['Esc', 'pause'],
+	['Space', 'drift'], ['R', 'back on the road'], ['C', 'camera: chase, close behind, bonnet'], ['Esc', 'pause'],
 ];
 
 export function createMenus(screens, { logoUrl }) {
@@ -43,7 +43,7 @@ export function createMenus(screens, { logoUrl }) {
 				const row = el('div', 'row', p);
 				button(row, 'Settings', onSettings).dataset.mode = 'settings';
 				button(row, 'Controls', onControls).dataset.mode = 'controls';
-				el('p', 'keysHelp', p, 'Q accelerate · W nitro · S brake, or drift while steering · arrows steer · Esc pause');
+				el('p', 'keysHelp', p, 'Q accelerate · W nitro · S brake, or drift while steering · arrows steer · C camera · Esc pause');
 			});
 			screens.layer.querySelector('button.primary')?.focus();
 		},
@@ -54,7 +54,7 @@ export function createMenus(screens, { logoUrl }) {
 				el('h2', '', p, 'Controls');
 				const list = el('dl', 'keyList', p);
 				for (const [k, what] of CONTROLS) { el('dt', '', list, k); el('dd', '', list, what); }
-				el('p', 'note', p, 'Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro.');
+				el('p', 'note', p, 'Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, Y changes the camera.');
 				el('p', 'note', p, 'Touch: steer on the left; brake, drift and nitro on the right. The car accelerates by itself.');
 				el('p', 'note', p, 'Drift through bends to fill the nitro bar, then burn it on the straights.');
 				button(p, goText, onGo, 'primary').dataset.mode = 'go';

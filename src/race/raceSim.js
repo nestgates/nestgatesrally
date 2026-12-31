@@ -22,6 +22,7 @@ export const RIVALS = [
 	{ name: 'Ganza', number: 44, color: 0x3d8a5a, roof: 0x14301f, character: 'brave' },
 ];
 export const CHECKPOINTS = 8;
+const NEAR = { from: 1.9, to: 5, speed: 90*KMH }; // near miss: the gap between the middles of the cars, and the least speed
 const LIGHT_GAP = 1, PERFECT = .3, SLIP_FILL = .045, NEAR_MISS = .04, CLEAN_LAP = 1/3, CAR_R = .98, CIRCLES = [-1.45, 0, 1.45];
 
 let cache = null; // the line and the profiles only depend on the road and the tuning
@@ -152,10 +153,10 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 				const others = cars.filter((o) => o !== car).map((o) => o.c);
 				input = sim.raceT < car.react && !car.player ? { analog: true } : car.driver(c, { dt, others, catchUp: catchUpFor(car) });
 			}
-			// the start: pressed in time is a perfect start, held too early spins the wheels
+			// the start: pressed in time is a perfect start, held too early spins the wheels. Free driving has no start
 			if ((input.throttle ?? 0) > .5 && car.pressedAt === null) {
 				car.pressedAt = sim.raceT;
-				if (!car.heldEarly && car.pressedAt < PERFECT) { c.kickT = 1; emit('perfectStart', car); }
+				if (mode !== 'free' && freeAt === null && !car.heldEarly && car.pressedAt < PERFECT) { c.kickT = 1; emit('perfectStart', car); }
 			}
 			if (car.slowT > 0) { car.slowT -= dt; input = { ...input, throttle: (input.throttle ?? 0)*.35 }; }
 			stepCar(c, input, dt, P, world);
@@ -179,9 +180,9 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 				const b = B.c; let ds = b.s - a.s; if (ds > L/2) ds -= L; if (ds < -L/2) ds += L;
 				const dd = abs(b.d - a.d);
 				if (ds > 4 && ds < 30 && dd < 2 && a.v > 70*KMH) behind = true;
-				// near miss: passing a rival close, without touching
+				// near miss: passing a rival close (a car width or so of air between them), without touching
 				const side = sign(ds), was = A.near[B.number] ?? side;
-				if (side !== was && side < 0 && dd > 1.8 && dd < 3.2 && a.v > 100*KMH && sim.t - (A.contactT[cars.indexOf(B)] ?? B.contactT[cars.indexOf(A)] ?? -1e9) > 1 && mode === 'race') {
+				if (side !== was && side < 0 && abs(ds) < 10 && dd > NEAR.from && dd < NEAR.to && a.v > NEAR.speed && sim.t - (A.contactT[cars.indexOf(B)] ?? B.contactT[cars.indexOf(A)] ?? -1e9) > 1 && mode === 'race') {
 					a.bar = min(1, a.bar + NEAR_MISS); emit('nearMissCar', A, { other: B });
 				}
 				A.near[B.number] = side;

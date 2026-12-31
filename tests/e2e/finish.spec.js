@@ -151,3 +151,27 @@ test('gamepad in the menus: d pad moves the focus, A presses, B goes back', asyn
 	await page.waitForFunction(() => window.nest.sim?.state === 'countdown', null, { timeout: 30000 });
 	expect(bad).toEqual([]);
 });
+
+test('C changes the camera: chase, close behind, bonnet, and the choice is kept; no perfect start in free drive', async ({ page }) => {
+	const bad = watch(page);
+	await page.goto('/?s=300&q=low');
+	await loaded(page);
+	const said = [];
+	await page.exposeFunction('heard', (t) => said.push(t));
+	await page.evaluate(() => { const r = document.querySelector('.reward'); new MutationObserver(() => window.heard(r.textContent)).observe(r, { childList: true, characterData: true, subtree: true }); });
+	await page.keyboard.down('KeyQ'); await drive(page, 1);
+	const modes = [await page.evaluate(() => window.nest.cam.mode)];
+	for (let i = 0; i < 3; i++) {
+		await page.keyboard.press('KeyC'); await drive(page, .5);
+		modes.push(await page.evaluate(() => window.nest.cam.mode));
+		await page.screenshot({ path: `shots/camera${i}.png` });
+	}
+	await page.keyboard.up('KeyQ');
+	expect(modes).toEqual(['chase', 'close', 'bonnet', 'chase']);
+	await page.keyboard.press('KeyC'); // close, then a fresh start keeps it
+	await page.reload(); await loaded(page);
+	expect(await page.evaluate(() => window.nest.cam.mode)).toBe('close');
+	expect(said.filter((t) => /perfect/i.test(t))).toEqual([]);
+	await noDashes(page);
+	expect(bad).toEqual([]);
+});

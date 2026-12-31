@@ -20,7 +20,8 @@ test('dist: menu to results on every difficulty and in time trial', async ({ pag
 	for (const mode of ['easy', 'normal', 'hard', 'trial']) {
 		await page.locator(`button[data-mode=${mode}]`).click();
 		if (await page.locator('.controlsCard').count()) await page.locator('button[data-mode=go]').click();
-		await page.waitForFunction(() => window.nest.sim?.state === 'racing', null, { timeout: 60000 });
+		// the lights take about 6 s of driving time, at most 0.1 s a frame: software drawing at near 1 s a frame needs over a minute
+		await page.waitForFunction(() => window.nest.sim?.state === 'racing', null, { timeout: 180000 });
 		await page.keyboard.down('KeyQ'); await drive(page, 2); await page.keyboard.up('KeyQ');
 		await page.evaluate(() => window.nest.run(600));
 		await page.waitForSelector('table.results', { timeout: 30000 });

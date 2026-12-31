@@ -5,6 +5,7 @@ import * as T from 'three';
 import * as R from '../../engine/race.js';
 import { ZONES } from '../../engine/track.js';
 import { BARRIER_D, twoFaced, white } from './circuit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { sin, cos, abs, PI, floor, min, max } = Math;
 const zone = (name) => ZONES.find((z) => z.name === name);
@@ -61,18 +62,87 @@ function teaModel() {
 	}
 	return P.done(R.matte({ grain: .6, tile: .8 }));
 }
-// people: a body in one shared colour per instance, and skin and legs. Two instanced meshes
+// eucalyptus of our own: a slim pale trunk with rough dark bark at the foot, a few branches reaching up, and loose
+// drooping clumps of dark blue green leaves. Varied in height, lean, bark and leaf colour by seed
+const LEAVES = [0x3f5e4d, 0x4b6a55, 0x58735d, 0x3a5447];
+const BARK = [0xd6cfbf, 0xcbc2ae, 0xdedacd, 0xc4bca9];
+export function eucalyptusModel(seed, { height = 18, leaves = LEAVES[0], bark = BARK[0], glow = .5 } = {}) {
+	const r = R.random(seed), H = height, P = new R.Parts(), lean = (r() - .5)*.1*H, bend = (r() - .5)*.05*H, turn = r()*PI*2;
+	const at = (t) => [sin(turn)*lean*t*t + cos(turn)*bend*sin(t*PI), H*t, cos(turn)*lean*t*t - sin(turn)*bend*sin(t*PI)];
+	P.color(new T.Color(bark).multiplyScalar(.78)).tube([at(0), at(.05), at(.11)], H*.016, H*.013, 7); // rough bark at the foot
+	P.color(bark).tube([at(.09), at(.4), at(.7), at(.97)], H*.013, H*.0035, 7);
+	const tips = [at(.98)], n0 = 4 + floor(r()*3);
+	for (let i = 0; i < n0; i++) {
+		const t = .48 + .42*i/n0 + r()*.05, o = at(t), a = i*2.4 + r(), up = .6 + r()*.5, len = H*(.16 + r()*.14);
+		const d = [cos(a)*cos(up), sin(up), sin(a)*cos(up)], end = [o[0] + d[0]*len, o[1] + d[1]*len, o[2] + d[2]*len];
+		P.color(bark).tube([o, [o[0] + d[0]*len*.5, o[1] + d[1]*len*.55, o[2] + d[2]*len*.5], end], H*.0045, H*.0016, 5);
+		tips.push(end, [o[0] + d[0]*len*.55, o[1] + d[1]*len*.55, o[2] + d[2]*len*.55]);
+	}
+	// cards of leaves round the tips, hanging a little below them, lit like one loose crown
+	const crown = new T.Vector3(...at(.82)), pos = [], nor = [], uv = [], col = [], c = new T.Color(), V = (x, y, z) => new T.Vector3(x, y, z);
+	for (const q of tips) for (let k = 0; k < 11; k++) {
+		const m = V(q[0] + (r() - .5)*H*.15, q[1] - r()*H*.09, q[2] + (r() - .5)*H*.15), a = V(r() - .5, r() - .5, r() - .5).normalize(), b = V(r() - .5, r() - .5, r() - .5).cross(a).normalize();
+		const s = H*(.055 + .03*r()), out = m.clone().sub(crown).normalize();
+		c.set(leaves).offsetHSL((r() - .5)*.03, (r() - .5)*.08, (r() - .5)*.07);
+		for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { pos.push(...m.clone().addScaledVector(a, x*s).addScaledVector(b, y*s*1.35).toArray()); nor.push(...out.toArray()); uv.push(x/2 + .5, y/2 + .5); col.push(c.r, c.g, c.b); }
+	}
+	const g = new T.BufferGeometry();
+	g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+	g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+	const tree = new T.Group(); tree.add(P.done(R.matte({ grain: .35, tile: 1.5 })), new T.Mesh(g, R.leaf({ glow })));
+	return tree;
+}
+export const eucalyptusSet = () => [[2, 17, 0, 0], [5, 21, 1, 1], [8, 19, 2, 2], [11, 23, 3, 3], [14, 15, 1, 2]].map(([seed, height, l, b]) => eucalyptusModel(seed, { height, leaves: LEAVES[l], bark: BARK[b] }));
+
+// people in the stands: heads, shoulders, arms, different heights. Some wave, some hold small flags, a few cheer with
+// both arms up. Each pose is two instanced meshes, the shirt (a colour for each person) and the rest (skin, hair,
+// trousers, flags). The raised arms wave in the vertex shader, so it costs nothing on the processor
+const SKIN = [0x5e3b28, 0x7a5038], TROUSERS = [0x2c2a35, 0x3a3f4a, 0x4a3b2e, 0x23262e], FLAG = [0xb5cc3c, 0x1a1a1a, 0xf0f0f0];
+function personModel(pose, skin, r) {
+	const shirt = new R.Parts().color(0xffffff), rest = new R.Parts();
+	rest.color(TROUSERS[floor(r()*TROUSERS.length)]).box(-.1, .4, 0, .16, .8, .2).box(.1, .4, 0, .16, .8, .2);
+	shirt.add(new T.CylinderGeometry(.21, .16, .56, 7).translate(0, 1.08, 0)).box(0, 1.33, 0, .5, .12, .25);
+	rest.color(skin).box(0, 1.43, 0, .08, .1, .08).add(new T.IcosahedronGeometry(.115, 1).scale(1, 1.15, 1).translate(0, 1.56, 0));
+	rest.color(0x17120f).add(new T.IcosahedronGeometry(.12, 1).scale(1.02, .62, 1.04).translate(0, 1.63, -.015));
+	const up = (side) => pose === 3 || (side > 0 && pose > 0);
+	for (const side of [-1, 1]) {
+		if (!up(side)) { shirt.box(side*.29, 1.18, 0, .1, .3, .11, [0, 0, side*.08]); rest.color(skin).box(side*.31, .9, 0, .085, .32, .09); continue; }
+		shirt.box(side*.34, 1.49, 0, .1, .3, .11, [0, 0, -side*.35]);
+		rest.color(skin).box(side*.42, 1.76, 0, .085, .3, .09, [0, 0, -side*.15]);
+		if (pose === 2) rest.color(0x2b2b2b).box(side*.45, 2.1, 0, .022, .62, .022).color(FLAG[floor(r()*FLAG.length)]).box(side*(.45 + .16), 2.28, 0, .3, .2, .012);
+	}
+	const sway = (geo) => { const p = geo.attributes.position, s = new Float32Array(p.count); if (pose) for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.39 && abs(p.getX(i)) > .2) s[i] = Math.sign(p.getX(i)); geo.setAttribute('sway', new T.BufferAttribute(s, 1)); return geo; };
+	return [sway(mergeGeometries(shirt.list)), sway(mergeGeometries(rest.list))];
+}
+// the raised arms turn round the shoulder, each person at their own beat
+function waving(material) {
+	material.onBeforeCompile = (s) => {
+		s.uniforms.rcT = R.world.time;
+		s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; uniform float rcT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+			if (sway != 0.) { float a = sway*.42*sin(rcT*5.2 + float(gl_InstanceID)*2.3); vec2 o = vec2(sway*.26, 1.36), q = transformed.xy - o; transformed.xy = o + vec2(q.x*cos(a) - q.y*sin(a), q.x*sin(a) + q.y*cos(a)); }`);
+	};
+	material.customProgramCacheKey = () => 'crowd waving';
+	return material;
+}
 function crowd(spots, rnd) {
 	const shirts = [0xf0f0f0, 0x1a1a1a, 0xb5cc3c, 0xc0392b, 0x2f5fa8, 0xe8b04a, 0x6a3d8a, 0x3d8a5a, 0xd8d0c0, 0xe07a2f];
-	const body = new T.BoxGeometry(.5, .62, .3).translate(0, 1.08, 0);
-	const rest = new R.Parts().color(0x2c2a35).box(-.11, .38, 0, .18, .76, .22).box(.11, .38, 0, .18, .76, .22).color(0x6b4430).box(0, 1.56, 0, .24, .28, .24).color(0x1f1a18).box(0, 1.72, 0, .26, .07, .26).done(new T.MeshLambertMaterial({ vertexColors: true }));
-	const shirtsMesh = new T.InstancedMesh(body, new T.MeshLambertMaterial({ color: 0xffffff }), spots.length);
-	const restMesh = new T.InstancedMesh(rest.geometry, rest.material, spots.length), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), c = new T.Color();
-	spots.forEach(([x, y, z, a], i) => {
-		const k = .92 + rnd()*.16; q.setFromAxisAngle(up, a + (rnd() - .5)*.6); m.compose(new T.Vector3(x, y, z), q, new T.Vector3(k, k, k));
-		shirtsMesh.setMatrixAt(i, m); restMesh.setMatrixAt(i, m); shirtsMesh.setColorAt(i, c.setHex(shirts[floor(rnd()*shirts.length)]));
+	const shirtMat = waving(new T.MeshLambertMaterial({ vertexColors: true })), restMat = waving(new T.MeshLambertMaterial({ vertexColors: true }));
+	const r = R.random(23), models = [];
+	for (let pose = 0; pose < 4; pose++) for (const skin of SKIN) models.push(personModel(pose, skin, r));
+	const pick = () => { const q = rnd(), pose = q < .55 ? 0 : q < .78 ? 1 : q < .9 ? 2 : 3; return pose*SKIN.length + floor(rnd()*SKIN.length); };
+	const groups = models.map(() => []);
+	for (const s of spots) groups[pick()].push(s);
+	const g = new T.Group(), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), c = new T.Color();
+	groups.forEach((list, i) => {
+		if (!list.length) return;
+		const [shirtGeo, restGeo] = models[i], a = new T.InstancedMesh(shirtGeo, shirtMat, list.length), b = new T.InstancedMesh(restGeo, restMat, list.length);
+		list.forEach(([x, y, z, turn], j) => {
+			const k = .9 + rnd()*.2; q.setFromAxisAngle(up, turn + (rnd() - .5)*.6); m.compose(new T.Vector3(x, y, z), q, new T.Vector3(k, k*(.93 + rnd()*.14), k));
+			a.setMatrixAt(j, m); b.setMatrixAt(j, m); a.setColorAt(j, c.setHex(shirts[floor(rnd()*shirts.length)]));
+		});
+		a.receiveShadow = b.receiveShadow = true; g.add(a, b);
 	});
-	const g = new T.Group(); g.add(shirtsMesh, restMesh); return g;
+	return g;
 }
 
 export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
@@ -100,16 +170,17 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 	bananaSpots.forEach((sp, i) => { if (sp.length) group.add(R.copies(bananaModel(i + 1), sp)); });
 
 	// trees: eucalyptus on the hill climb and the eucalyptus run, shade trees in the tea and by the lake
-	const euc = [R.tree({ seed: 2, height: 19, wide: .32, leaves: 0x7d9a6c, bark: 0xcfc6b4, cards: 13 }), R.tree({ seed: 5, height: 23, wide: .28, leaves: 0x6f8f62, bark: 0xd8d0c0, cards: 12 })];
-	const shade = R.tree({ seed: 7, height: 10, wide: .62, leaves: 0x5b8a2a, bark: 0x4a3b2e, cards: 15 });
-	const eucSpots = [[], []], shadeSpots = [];
+	const euc = eucalyptusSet();
+	const shade = R.tree({ seed: 7, height: 10, wide: .62, leaves: 0x4c7a2c, bark: 0x4a3b2e, cards: 15 });
+	shade.traverse((o) => { if (o.isMesh && o.material.alphaTest) o.material = R.leaf({ glow: .7 }); }); // less sun through the leaves: no washed out crowns
+	const eucSpots = euc.map(() => []), shadeSpots = [];
 	const forest = [['Hill climb', 9, 14, 70], ['Eucalyptus run', 5, 12.5, 45], ['Tunnel', 12, 18, 60], ['Final bends', 16, 16, 60], ['City start', 30, 30, 70]];
 	for (const [name, every, dMin, dMax] of forest) {
 		const z = zone(name);
 		for (let s = z.from; s < z.to; s += every/dens) for (const side of [-1, 1]) {
 			if (insideOfBend(s, side) && rnd() < .85) continue;
 			const d = side*(dMin + rnd()*rnd()*(dMax - dMin)), p = spot(s + rnd()*every, d, dMin - 1.5); if (!p) continue;
-			eucSpots[rnd() < .5 ? 0 : 1].push([p[0], p[1] - .2, p[2], rnd()*6, .75 + rnd()*.5]);
+			eucSpots[floor(rnd()*euc.length)].push([p[0], p[1] - .2, p[2], rnd()*6, .75 + rnd()*.5]);
 		}
 	}
 	for (const name of ['Tea fields', 'Lake crossing']) {
@@ -227,6 +298,6 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 		}
 	}
 	scene.add(group);
-	return { group, counts: { houses: houseSpots.flat().length, trees: eucSpots[0].length + eucSpots[1].length + shadeSpots.length, tea: teaSpots.length, people: people.length, flags: poleSpots.length } };
+	return { group, counts: { houses: houseSpots.flat().length, trees: eucSpots.flat().length + shadeSpots.length, tea: teaSpots.length, people: people.length, flags: poleSpots.length } };
 }
 void max;
