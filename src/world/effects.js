@@ -1,11 +1,10 @@
-// Effects for show only, never fed back into the driving: tyre smoke, red dust, water spray, barrier sparks and scrape
-// marks, nitro embers, camera shake. Smoke, dust and mist are soft points. Sparks, embers and water droplets are
-// streaks: thin quads stretched along their direction of travel. On the water every wheel also throws a thin sheet.
-// With reduced motion there is no shake and no flashing.
+// Effects for show only, never fed back into the driving: tyre smoke, red dust, barrier sparks and scrape marks,
+// nitro embers, camera shake. Smoke and dust are soft points. Sparks and embers are streaks: thin quads stretched along
+// their direction of travel. With reduced motion there is no shake and no flashing.
 import * as T from 'three';
 import * as R from '../../engine/race.js';
 
-const { random: rnd, min, max, abs, sin, cos, PI, sign, exp, floor } = Math;
+const { random: rnd, min, max, abs, cos, sin, PI, sign, exp, floor } = Math;
 // how many to emit this frame for a rate per second: frame rate independent, capped for one very slow frame
 const count = (rate, dt, cap) => min(cap, floor(rate*dt + rnd()));
 
@@ -30,7 +29,7 @@ function particles(n) {
 	};
 }
 
-// soft round points: smoke, dust, mist
+// soft round points: smoke and dust
 function pool(n) {
 	const g = new T.BufferGeometry(), pos = new Float32Array(n*3), col = new Float32Array(n*3), size = new Float32Array(n), alpha = new Float32Array(n);
 	g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
@@ -101,38 +100,6 @@ function streaks(n, hot) {
 	};
 }
 
-// a thin sheet of water thrown off a tyre: a fan of arcs going back, out and up, breaking into streaks toward its
-// end. Built for about 20 m/s in the car's frame (+x forward, the wheel's side along z) and scaled with speed
-const sheetGeometries = new Map();
-function sheetGeometry(side) {
-	if (sheetGeometries.has(side)) return sheetGeometries.get(side);
-	const U = 16, V = 7, pos = [], uv = [], idx = [], T0 = .5;
-	for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
-		const u = i/U, v = j/V, t = u*T0, back = 5 + 4*v, out = 1.2 + 4.8*(1 - v), up = 2.2 + 3*v;
-		pos.push(-back*t, max(0, up*t - 4.9*t*t), side*out*t); uv.push(u, v);
-	}
-	for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = j*(U + 1) + i, b = a + 1, c = a + U + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-	const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-	sheetGeometries.set(side, g); return g;
-}
-function sheetMaterial(time) {
-	return new T.ShaderMaterial({
-		transparent: true, depthWrite: false, side: T.DoubleSide,
-		uniforms: { op: { value: 0 }, time, seed: { value: rnd()*50 } },
-		vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
-		fragmentShader: `uniform float op, time, seed; varying vec2 vUv;
-			float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
-			float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
-			void main(){
-				float u = vUv.x, v = vUv.y, s = time*7. + seed;
-				float streak = n(vec2(v*30., u*2.5 - s)), fine = n(vec2(v*75., u*5. - s*1.4)), apart = n(vec2(v*12., u*8. - s*1.8));
-				float a = op*sin(v*3.14159)*smoothstep(0., .1, u)*pow(1. - u, 1.4);
-				a *= smoothstep(.2, .65, streak*.7 + fine*.45)*mix(1., smoothstep(.35, .65, apart), smoothstep(.2, .8, u));
-				gl_FragColor = vec4(mix(vec3(.95, .98, 1.), vec3(.74, .84, .88), v*.4 + fine*.3), min(1., a*.95));
-			}`,
-	});
-}
-
 // dark scrape marks on the barrier faces where cars touched them; longer and darker in the outer barrier slowdown
 function scrapeMarks(scene, count = 220) {
 	const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
@@ -159,27 +126,21 @@ function scrapeMarks(scene, count = 220) {
 	};
 }
 
-export function createEffects(scene, race, road, { reduced = false, smoke = true } = {}) {
-	const soft = pool(1400), glow = streaks(900, true), drops = streaks(700, false), marks = scrapeMarks(scene), time = { value: 0 };
-	scene.add(soft.points, glow.points, drops.points);
+// barrier: the barrier face, metres from the middle of the road
+export function createEffects(scene, race, road, { reduced = false, smoke = true, barrier = 9 } = {}) {
+	const soft = pool(1200), glow = streaks(900, true), marks = scrapeMarks(scene);
+	scene.add(soft.points, glow.points);
 	const v3 = new T.Vector3(), shake = { amount: 0, x: 0, y: 0 };
 	const engineSmoke = () => smoke && R.on.smoke.value > 0;
-	const state = new Map(); // per car: timers, water sheets
-	// the four water sheets of a car, made the first time it reaches the water
-	const sheetsFor = (car) => car.wheels.map((w) => {
-		const side = sign(w.position.z) || 1, m = new T.Mesh(sheetGeometry(side), sheetMaterial(time));
-		m.position.set(w.position.x - (w.front ? 0 : .1), w.position.y - w.radius + .05, w.position.z + side*.1); m.renderOrder = 2; m.frustumCulled = false; m.visible = false; car.add(m);
-		return { m, front: w.front, op: 0 };
-	});
+	const state = new Map(); // per car: timers
 
 	const api = {
-		reduced, shake, soft, glow, drops, marks,
+		reduced, shake, soft, glow, marks,
 		// cars: [{ c, car, player }]. dt: picture time
 		update(cars, dt) {
-			if (dt <= 0) { soft.update(0); glow.update(0); drops.update(0); return; }
-			time.value += dt;
+			if (dt <= 0) { soft.update(0); glow.update(0); return; }
 			for (const it of cars) {
-				const { c, car } = it, st = state.get(car) ?? state.set(car, { smokeT: 0, dustT: 0, wasContact: false, contactKey: 0, sheets: null }).get(car);
+				const { c, car } = it, st = state.get(car) ?? state.set(car, { smokeT: 0, dustT: 0, wasContact: false, contactKey: 0 }).get(car);
 				const v = abs(c.v), beta = abs(R.clamp(((c.thN - c.thM + PI*3) % (PI*2)) - PI, -PI, PI)), sliding = c.drifting || beta > .14;
 				const rear = car.wheels.slice(2);
 				// tyre smoke on asphalt in a slide
@@ -197,50 +158,28 @@ export function createEffects(scene, race, road, { reduced = false, smoke = true
 						}
 					}
 				}
-				// red dust on the dirt: always a little, a cloud in a drift
+				// red dust on the dirt: a third of what it was, low and behind the wheels, thin enough never to hide the car,
+				// the road ahead or a rival. More in a drift
 				if (c.surface === 'dirt' && v > 6) {
 					st.dustT -= dt;
-					const every = (sliding ? .02 : .06)/(it.player ? 1 : .5);
+					const every = (sliding ? .06 : .18)/(it.player ? 1 : .5);
 					for (let burst = 0; st.dustT <= 0 && burst < 6; burst++) {
 						st.dustT += every;
 						for (const w of rear) {
 							w.getWorldPosition(v3);
-							const s = .7 + rnd()*.7 + (sliding ? .7 : 0);
-							soft.emit({ x: v3.x + (rnd() - .5)*.4, y: c.y + .25, z: v3.z + (rnd() - .5)*.4, vx: cos(c.thM)*v*.35 + (rnd() - .5)*3, vy: .9 + rnd()*2, vz: sin(c.thM)*v*.35 + (rnd() - .5)*3, life: 1.8 + rnd()*1.6, size: s, grow: 2.6, drag: 1.3, fall: .1, r: .8 + rnd()*.06, g: .52 + rnd()*.06, b: .36, a: sliding ? .62 : .42, fade: 1.2 });
+							const s = .5 + rnd()*.4 + (sliding ? .3 : 0);
+							soft.emit({ x: v3.x - cos(c.thM)*.6 + (rnd() - .5)*.4, y: c.y + .15, z: v3.z - sin(c.thM)*.6 + (rnd() - .5)*.4, vx: cos(c.thM)*v*.25 + (rnd() - .5)*1.6, vy: .25 + rnd()*.55, vz: sin(c.thM)*v*.25 + (rnd() - .5)*1.6, life: 1.1 + rnd()*.8, size: s, grow: 1.3, drag: 1.8, fall: .25, r: .8 + rnd()*.06, g: .52 + rnd()*.06, b: .36, a: sliding ? .38 : .26, fade: 1.4 });
 						}
-					}
-				}
-				// water: a thin sheet off every wheel, small droplets, a light mist. More with speed
-				const wet = c.surface === 'water' && v > 4;
-				if (wet && !st.sheets) st.sheets = sheetsFor(car);
-				if (st.sheets) {
-					const want = wet ? min(1, (v - 4)/14)*(it.player ? 1 : .8) : 0, k = R.clamp(v/20, .45, 1.3);
-					for (const s of st.sheets) {
-						s.op += (want*(s.front ? .65 : 1) - s.op)*min(1, dt*9);
-						s.m.visible = s.op > .01; s.m.material.uniforms.op.value = s.op;
-						const f = s.front ? .75 : 1; s.m.scale.set(k*f, (.55 + .45*k)*f, (.7 + .3*k)*f);
-					}
-				}
-				if (wet) {
-					const fx = cos(c.thM), fz = sin(c.thM);
-					for (const w of car.wheels) {
-						const side = sign(w.position.z) || 1;
-						w.getWorldPosition(v3);
-						for (let n = count(55*min(1, v/28)*(it.player ? 1 : .35), dt, 6); n > 0; n--) {
-							const out = side*(1 + rnd()*4);
-							drops.emit({ x: v3.x, y: c.y + .1, z: v3.z, vx: fx*v*(.35 + rnd()*.3) - fz*out, vy: 1.5 + rnd()*3.5*min(1.4, v/22), vz: fz*v*(.35 + rnd()*.3) + fx*out, life: .45 + rnd()*.4, size: .014 + rnd()*.018, len: .02, cap: .22, drag: .5, fall: 9.8, r: .86, g: .93, b: .97, a: .85, fade: .8 });
-						}
-						for (let n = count((it.player ? 7 : 2)*min(1, v/25), dt, 2); n > 0; n--) soft.emit({ x: v3.x - fx*1.5, y: c.y + .5, z: v3.z - fz*1.5, vx: fx*v*.45 + (rnd() - .5)*1.5, vy: .5 + rnd(), vz: fz*v*.45 + (rnd() - .5)*1.5, life: 1 + rnd()*.6, size: .6 + rnd()*.5, grow: 1.6, drag: 2.2, fall: .2, r: .9, g: .95, b: .98, a: .16, fade: 1.3 });
 					}
 				}
 				// barrier contact: sparks every contact, many more in the outer barrier slowdown, and a scrape mark
 				if (c.contact) {
-					const sd = sign(c.d), p = road.at(c.s, sd*8.98), h = road.heading(c.s), strong = c.wallSlowing;
+					const sd = sign(c.d), p = road.at(c.s, sd*(barrier - .02)), h = road.heading(c.s), strong = c.wallSlowing;
 					const n = count((strong ? 1100 : 400)*min(1.5, v/25 + .3)*(it.player ? 1 : .5), dt, 60);
-					// sparks come off the barrier just behind the rear bumper and fly back along it, out toward the road and up,
-					// so the car body and the barrier do not hide them. Short streaks along their flight, gone fast
-					const back = road.at(c.s - 2.4, sd*8.85), inner = road.at(c.s - 2.4, sd*6.85), ix = (inner[0] - back[0])/2, iz = (inner[2] - back[2])/2;
-					for (let i = 0; i < n; i++) { const out = 1.5 + rnd()*5, fw = .15 + rnd()*.5; glow.emit({ x: back[0] + cos(h)*(rnd() - .5)*1.2, y: c.y + .2 + rnd()*.4, z: back[2] + sin(h)*(rnd() - .5)*1.2, vx: cos(h)*v*fw + ix*out + (rnd() - .5)*3, vy: .6 + rnd()*4, vz: sin(h)*v*fw + iz*out + (rnd() - .5)*3, life: .16 + rnd()*.24, size: strong ? .02 : .016, len: .045, cap: .6, drag: 2, fall: 12, r: 1, g: strong ? .45 + rnd()*.2 : .55 + rnd()*.2, b: .08, a: 1.8, fade: 1.2 }); }
+					// sparks come off the barrier at the rear wheel and fly backwards along it, low and fast: thin streaks close to
+					// the barrier foot, a little out toward the road, gone in a fraction of a second
+					const back = road.at(c.s - 1.6, sd*(barrier - .15)), inner = road.at(c.s - 1.6, sd*(barrier - 1.15)), ix = inner[0] - back[0], iz = inner[2] - back[2];
+					for (let i = 0; i < n; i++) { const out = .3 + rnd()*1.2, fw = -(.25 + rnd()*.55)*min(v, 40) - 4; glow.emit({ x: back[0] + cos(h)*(rnd() - .5)*.8, y: c.y + .12 + rnd()*.3, z: back[2] + sin(h)*(rnd() - .5)*.8, vx: cos(h)*fw + ix*out + (rnd() - .5)*.8, vy: .2 + rnd()*1.3, vz: sin(h)*fw + iz*out + (rnd() - .5)*.8, life: .12 + rnd()*.22, size: strong ? .02 : .016, len: .035, cap: .9, drag: 1.2, fall: 9, r: 1, g: strong ? .45 + rnd()*.2 : .55 + rnd()*.2, b: .08, a: 1.8, fade: 1.2 }); }
 					if (!st.wasContact) st.contactKey++;
 					marks.mark(`${car.uuid}:${st.contactKey}`, p[0], c.y + .35, p[2], -h + (sd > 0 ? PI : 0), strong, v*dt);
 					if (it.player && !api.reduced) shake.amount = max(shake.amount, strong ? .1 : .05);
@@ -253,15 +192,15 @@ export function createEffects(scene, race, road, { reduced = false, smoke = true
 				}
 				if (it.player && c.burning && !api.reduced) shake.amount = max(shake.amount, .012*c.power);
 			}
-			soft.update(dt); glow.update(dt); drops.update(dt);
+			soft.update(dt); glow.update(dt);
 			// the shake: a small random offset, it dies away quickly
 			if (api.reduced) { shake.x = shake.y = 0; shake.amount = 0; }
 			else { shake.x = (rnd() - .5)*2*shake.amount; shake.y = (rnd() - .5)*2*shake.amount; shake.amount *= exp(-dt*9); }
 		},
 		// everything on or off, for before and after pictures
-		show(on) { for (const p of [soft, glow, drops, marks]) (p.points ?? p.mesh).visible = on; for (const st of state.values()) for (const s of st.sheets ?? []) s.m.visible = on && s.op > .01; },
+		show(on) { for (const p of [soft, glow, marks]) (p.points ?? p.mesh).visible = on; },
 		applyShake(camera) { if (shake.amount > 1e-4) { camera.position.x += shake.x; camera.position.y += shake.y; } },
-		setScale(heightPx) { soft.points.material.uniforms.scale.value = heightPx*.9; for (const p of [glow, drops]) p.points.material.uniforms.height.value = heightPx; },
+		setScale(heightPx) { soft.points.material.uniforms.scale.value = heightPx*.9; glow.points.material.uniforms.height.value = heightPx; },
 	};
 	return api;
 }

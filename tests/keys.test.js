@@ -11,14 +11,14 @@ const bendCar = (kmh, bar) => { const w = testWorld([{ len: 20 }, { r: 70, angle
 const car = (kmh, { bar = 1/3, grip = 1 } = {}) => { const w = straightWorld(4000, { grip, surface: grip < 1 ? 'dirt' : 'asphalt' }); return { w, c: createCar(w, { s: 100, v: kmh*KMH, bar }) }; };
 
 describe('the key map', () => {
-	it('uses physical key positions: Q and Up throttle, W and N nitro, S and Down the drift or brake key, arrows and A D steer, Space drift', () => {
+	it('uses physical key positions: Q and Up throttle, W and N nitro, S and Down the drift or brake key, only the arrows steer, A corner speed, Space drift', () => {
 		for (const code of Object.keys(MAP)) expect(code).toMatch(/^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Space)$/);
 		const one = (code) => valuesOf(new Set([code]));
 		for (const code of ['KeyQ', 'ArrowUp']) expect(one(code)).toMatchObject({ throttle: 1, nitro: false, slide: false, brake: 0 });
 		for (const code of ['KeyW', 'KeyN']) expect(one(code)).toMatchObject({ throttle: 0, nitro: true });
 		for (const code of ['KeyS', 'ArrowDown']) expect(one(code)).toMatchObject({ slide: true, brake: 0, throttle: 0 });
-		expect(one('ArrowLeft').steer).toBe(-1); expect(one('KeyA').steer).toBe(-1);
-		expect(one('ArrowRight').steer).toBe(1); expect(one('KeyD').steer).toBe(1);
+		expect(one('ArrowLeft').steer).toBe(-1); expect(one('ArrowRight').steer).toBe(1);
+		expect(one('KeyA')).toMatchObject({ steer: 0, corner: true, throttle: 0 }); expect(one('KeyD').steer).toBe(0);
 		expect(one('Space').drift).toBe(true);
 	});
 	it('Shift does nothing, and the keyboard never sends a brake tap', () => {

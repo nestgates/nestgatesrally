@@ -6,9 +6,9 @@ import { defaults } from '../src/driving/params.js';
 export const DT = 1/120, KMH = 1/3.6, DEG = Math.PI/180;
 export const params = (more = {}) => ({ ...defaults(), assist: 0, ...more }); // tests drive without steering help unless they say so
 
-export function testWorld(segments, { grip = 1, surface = 'asphalt', barrier = 9, roadHalf = 7, grade = 0, water = null } = {}) {
+export function testWorld(segments, { grip = 1, surface = 'asphalt', barrier = 9, roadHalf = 7, grade = 0 } = {}) {
 	const road = pathRoad(segments, { grade });
-	const surf = makeSurfaces(road, { zones: [{ name: 'Test', from: 0, to: road.length, surface, grip }], barrier, roadHalf, water });
+	const surf = makeSurfaces(road, { zones: [{ name: 'Test', from: 0, to: road.length, surface, grip }], barrier, roadHalf });
 	return { road, surf };
 }
 export const straightWorld = (len = 9000, o) => testWorld([{ len }], o);

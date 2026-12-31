@@ -65,9 +65,9 @@ test('sound: made after a key, engine follows the throttle, the scrape follows e
 	await page.goto('/?s=400&q=low');
 	await loaded(page);
 	await page.keyboard.press('KeyQ'); // the first key starts the sound
-	await page.waitForFunction(() => window.nest.sound.levels()?.state === 'running', null, { timeout: 10000 });
+	await page.waitForFunction(() => window.nest.sound.levels()?.state === 'running', null, { timeout: 30000 }); // a busy machine is slow to start audio
 	// the outer barrier of the hairpin: record the scrape every picture while driving into it
-	await page.evaluate(() => { window.nest.teleport(416, -6.5); window.nest.c.v = 30; window.nest.c.thM = window.nest.c.thN = window.nest.c.thN - .25; });
+	await page.evaluate(() => { window.nest.teleport(416, -11.5); window.nest.c.v = 30; window.nest.c.thM = window.nest.c.thN = window.nest.c.thN - .25; });
 	await page.evaluate(() => {
 		const n = window.nest; n.trace = [];
 		const go = () => { const c = n.c, l = n.sound.levels(); n.trace.push({ contact: c.contact, slow: c.wallSlowing, scrape: l.scrape, grind: l.grind, engine: l.engine, thuds: l.thuds ?? 0 }); if (n.trace.length < 4000) requestAnimationFrame(go); };

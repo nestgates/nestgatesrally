@@ -1,4 +1,4 @@
-// Thousand Hills itself: the real tightest bend, a full lap, grass, water and surface fades
+// Thousand Hills itself: the real tightest bend, a full lap, grass and surface fades
 import { describe, it, expect } from 'vitest';
 import { DT, KMH, params, straightWorld, run, createCar } from './helpers.js';
 import { thousandHills, START_METRE } from '../src/driving/world.js';
@@ -68,15 +68,10 @@ describe('surfaces', () => {
 		expect(t5).toBeLessThan(5);
 		expect(c.v/KMH).toBeGreaterThan(70); expect(c.v/KMH).toBeLessThan(110);
 	});
-	it('water slows the car a little', () => {
-		const w = straightWorld(9000, { water: { x: 4500, z: 0, width: 9000, length: 40, y: 1 } }), c = run(createCar(w, { s: 10 }), w, P, 60, { throttle: 1 });
-		report['water: top km/h'] = c.v/KMH;
-		expect(c.v/KMH).toBeGreaterThan(195); expect(c.v/KMH).toBeLessThan(220);
-	});
-	it('the lake on Thousand Hills is wet only where the road dips, metres 1096 to 1184', () => {
-		const wet = [];
-		for (let s = 900; s < 1300; s += 2) { const [x, , z] = W.road.at(s); if (W.surf.sample(s, 0, x, z).wet) wet.push(s); }
-		expect(wet[0]).toBeGreaterThan(1085); expect(wet.at(-1)).toBeLessThan(1195);
+	it('there is no water anywhere: the Village road runs at normal height, metres 980 to 1260', () => {
+		const low = Math.min(...Array.from({ length: 140 }, (_, i) => W.road.height(980 + i*2)));
+		expect(low).toBeGreaterThan(2.5);
+		for (let s = 0; s < W.road.length; s += 3) { const [x, , z] = W.road.at(s); expect(W.surf.sample(s, 0, x, z).name).not.toBe('water'); }
 	});
 	it('asphalt fades into dirt over about 8 m at metre 630', () => {
 		const g = (s) => { const [x, , z] = W.road.at(s); return W.surf.sample(s, 0, x, z).grip; };

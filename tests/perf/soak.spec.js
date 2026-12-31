@@ -9,6 +9,8 @@ const MINUTES = Number(process.env.SOAK_MIN ?? 20);
 test('soak: memory and frame time do not keep growing', async ({ page }) => {
 	test.setTimeout((MINUTES + 6)*60000);
 	const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+	page.on('crash', () => console.log('soak: the page crashed at', new Date().toISOString())); // to tell a crash from a closed window
+	page.on('close', () => console.log('soak: the page closed at', new Date().toISOString()));
 	await page.goto('/?q=medium');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 300000 });
 	const samples = await page.evaluate((minutes) => new Promise((done) => {

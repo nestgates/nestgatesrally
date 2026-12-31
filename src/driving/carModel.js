@@ -12,11 +12,11 @@ export function createCar(world, { s = 90, d = 0, v = 0, bar = 1/3 } = {}) {
 	const [x, , z] = world.road.at(s, d), th = world.road.heading(s);
 	const c = {
 		x, z, y: world.road.height(s), s, d, thN: th, thM: th, v, steer: 0, t: 0,
-		drifting: false, side: 0, driftTime: 0, entry: 0, centredT: 0, driftPeak: 0,
+		drifting: false, side: 0, share: 1, driftTime: 0, entry: 0, centredT: 0, driftPeak: 0,
 		recovering: false, recT: 0, recBeta0: 0,
 		brakeWas: false, brakeStart: 0, tapOk: false, revT: 0, slideLatch: false, driftWas: false, keyBrake: 0,
 		bar, pending: 0, earned: 0, burning: false, power: 0, kickT: 0, lastGoodEnd: -1e9, nearT: 0, lastNear: -1e9, gain: 0, bend: 0,
-		contact: false, scraping: false, hits: 0, lastContact: -1e9, wallT: 0, wallLimit: Infinity, wallSlowing: false, pathRate: 0, accel: 0, grade: 0, surface: 'asphalt', grip: 1, resetT: 0, resetWas: false,
+		cornerV: null, contact: false, scraping: false, hits: 0, lastContact: -1e9, wallT: 0, wallLimit: Infinity, wallSlowing: false, pathRate: 0, accel: 0, grade: 0, surface: 'asphalt', grip: 1, resetT: 0, resetWas: false,
 		events: [],
 	};
 	const sf = world.surf.sample(s, d, x, z); // so a car that has not moved yet still reports where it stands
@@ -51,7 +51,8 @@ function placeOnRoad(c, world, s, v) {
 	Object.assign(c, { x, z, s, d: 0, thN: th, thM: th, v, drifting: false, recovering: false, pending: 0, earned: 0, steer: 0 });
 }
 
-// input: { throttle 0..1, brake 0..1, steer -1..1 (right positive), analog: bool, drift, nitro, reset, slide }
+// input: { throttle 0..1, brake 0..1, steer -1..1 (right positive), analog: bool, drift, nitro, reset, slide, corner }
+// corner: hold for corner speed, a safe speed for the coming bend. It only slows the car and caps the engine
 // slide is the keyboard S key: it drifts or brakes, and which one depends on speed, so it is decided here
 export function stepCar(c, input, dt, P, world) {
 	const { road, surf } = world;
@@ -88,7 +89,7 @@ export function stepCar(c, input, dt, P, world) {
 	if (slide && gas && abs(aim) > .25) want = true;
 	const vMin = mix(P.driftMin, P.driftMinDirt, dirt)*KMH;
 	if (want && !c.drifting && v > vMin && c.resetT <= 0) {
-		c.drifting = true; c.side = sign(aim); c.driftTime = 0; c.entry = c.recovering ? 1 : 0; c.centredT = 0; c.pending = 0; c.earned = 0; c.recovering = false; c.driftPeak = 0;
+		c.drifting = true; c.side = sign(aim); c.share = P.shareStart; c.driftTime = 0; c.entry = c.recovering ? 1 : 0; c.centredT = 0; c.pending = 0; c.earned = 0; c.recovering = false; c.driftPeak = 0;
 		c.events.push({ type: 'driftStart' });
 	}
 	if (c.drifting) {
@@ -111,17 +112,19 @@ export function stepCar(c, input, dt, P, world) {
 	let assist = 0;
 	if (P.assist >= .5 && av > 3) {
 		const rel = wrapAngle(c.thM - thR), sd = sign(c.d), out = sd*rel > 0;
-		const edge = smoothstep(4.5, 7.5, abs(c.d)), towardWall = sd*u;
+		const edge = smoothstep(surf.roadHalf - 2.5, surf.roadHalf + .5, abs(c.d)), towardWall = sd*u;
 		assist = -sd*P.assistRate*edge*(out ? 1 : .3)*(1 - smoothstep(.4, .9, towardWall))*min(1, av/8);
 	}
 	const gripYaw = u*yawLimit(P, av, aLs)*(v < 0 ? -1 : 1);
 	const thMWas = c.thM;
 	if (c.drifting) {
 		c.driftTime += dt; c.entry = min(1, c.entry + dt/.1);
+		// the angle grows while S or the drift button is held, and stays where it is once they are let go
+		if (driftBtn || slide) c.share = min(1, c.share + (1 - P.shareStart)/max(P.shareTime, 1e-3)*dt);
 		const su = clamp(c.side*u, -1, 1);
 		const f = min(1, through3(P.fCounter, P.fNeutral, P.fIn, su)*(1 + P.dirtDrift*dirt));
 		const pathRate = c.side*min(f*aLs/max(av, 1), av/P.rMinDrift);
-		const betaT = c.side*through3(P.angleCounter, P.angleNeutral, P.angleIn, su)*DEG;
+		const betaT = c.side*c.share*through3(P.angleCounter, P.angleNeutral, P.angleIn, su)*DEG;
 		const noseRate = pathRate + P.kBeta*(betaT - beta);
 		const gripPath = beta*(1 - exp(-P.kGrip*g*dt))/dt;
 		c.thM += mix(gripPath, pathRate, c.entry)*dt;
@@ -153,8 +156,21 @@ export function stepCar(c, input, dt, P, world) {
 	if (c.burning) c.bar = max(0, c.bar - dt/P.burnTime);
 	c.power += ((c.burning ? 1 : 0) - c.power)*(1 - exp(-dt/(c.burning ? .08 : .25)));
 
+	// corner speed: the slowest of what each bend ahead allows with a share of the grip, braking for it gently
+	c.cornerV = null;
+	if (input.corner && v > 0) {
+		let vt = Infinity;
+		for (let k = 0; k <= P.cornerLook; k += 4) {
+			const q = c.s + k, gk = surf.sample(q, 0, 0, 0).grip, aK = P.aLat*(1 - P.dirtGripCut*clamp((1 - gk)/.3))*P.cornerGrip;
+			vt = min(vt, sqrt(aK/max(abs(road.curvature(q)), 1e-5) + 2*P.cornerBrake*k));
+		}
+		c.cornerV = vt;
+	}
+	// the engine, nitro and kick fade out as the car reaches the corner speed: it is never pushed past it
+	const capped = c.cornerV === null ? 1 : clamp((c.cornerV - v)/2.5);
+
 	// speed along the path
-	const b = c.power, Te = max(Tq, b);
+	const b = c.power*capped, Te = max(Tq*capped, b);
 	c.grade = road.grade(c.s)*cos(c.thM - thR);
 	const slope = 9.81*c.grade*P.hill;
 	let a = 0;
@@ -167,14 +183,16 @@ export function stepCar(c, input, dt, P, world) {
 		const vc = mix(P.vTop, P.vNitroTop, b);
 		if (!walled) a += Te*P.accel*max(0, 1 - (v/vc)**P.powK);
 		if (!walled) a += b*P.nitroThrust*max(0, 1 - (v/P.vNitroTop)**4);
-		if (c.kickT > 0) { if (!walled) a += P.kick; c.kickT -= dt; }
+		if (c.kickT > 0) { if (!walled) a += P.kick*capped; c.kickT -= dt; }
 		if (Bf > 0 && v > .3) a -= P.brake*Bf;
+		// a smooth slowdown to it: the planned braking once it is above, plus a little more the further above it is
+		if (c.cornerV !== null && v > c.cornerV) a -= min(P.brake*.8, P.cornerBrake*smoothstep(0, 1, v - c.cornerV) + (v - c.cornerV)*3);
 	} else {
 		if (Tq > 0) a += P.brake*Tq;
 		if (Bf > 0 && v > -8.3) a -= 6*Bf;
 	}
 	a -= (walled ? 1 : 1 - Te)*(P.coastA + P.coastB*v*v)*sign(v);
-	a -= (sf.grass*P.grassDrag + (sf.wet ? P.waterDrag : 0))*v;
+	a -= sf.grass*P.grassDrag*v;
 	if (c.drifting) a -= P.driftCost*abs(sin(beta))*v*mix(1, .5, dirt);
 	a -= slope;
 	if (walled) a = min(a, -min(P.wallSlow, (v - c.wallLimit)/dt)); // the slowdown in all, verge drag included: down to the limit, never below it
@@ -245,7 +263,7 @@ export function stepCar(c, input, dt, P, world) {
 	if (c.drifting) { c.earned += c.gain*dt; c.pending = min(c.earned, 1 - c.bar); }
 	c.driftWas = c.drifting;
 
-	c.y = road.height(c.s) + .04*max(0, 1 - abs(c.d)/7);
+	c.y = road.height(c.s) + .04*max(0, 1 - abs(c.d)/surf.roadHalf);
 	return c;
 }
 

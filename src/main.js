@@ -3,12 +3,12 @@
 import * as T from 'three';
 import * as R from '../engine/race.js';
 import { on as carOn } from '../engine/car.js';
-import { thousandHills } from './driving/world.js';
+import { thousandHills, ROAD_WIDTH } from './driving/world.js';
 import { createStepper } from './driving/stepper.js';
 import { createCar } from './driving/carModel.js';
 import { wrapAngle } from './driving/trackModel.js';
 import { createShow, updateShow } from './driving/show.js';
-import { createRaceSim, RIVALS } from './race/raceSim.js';
+import { createRaceSim, prepareRace, RIVALS } from './race/raceSim.js';
 import { createRival } from './race/rivalDriver.js';
 import { ZONES } from '../engine/track.js';
 import { buildCircuit, SKY } from './world/circuit.js';
@@ -33,6 +33,8 @@ import { touchControls, touchFirst } from './input/touch.js';
 const query = new URLSearchParams(location.search);
 const freeAt = query.has('s') ? Number(query.get('s')) : query.has('auto') || query.has('shot') ? 90 : null;
 const LEVELS = ['low', 'medium', 'high'], shot = query.has('shot');
+// ?width=28: another road width to compare, metres edge to edge (everything beside the road follows it)
+const roadWidth = query.has('width') ? Math.min(40, Math.max(10, Number(query.get('width')) || ROAD_WIDTH)) : ROAD_WIDTH;
 const quality = LEVELS.includes(query.get('q')) ? query.get('q') : LEVELS.includes(store.get('quality')) ? store.get('quality') : 'medium';
 const measureFirst = !query.has('q') && !shot && freeAt === null && !query.has('auto') && store.get('quality') === null;
 // brief section 9. full: the engine's whole picture (reflections, haze, rays, blur); otherwise the light route
@@ -74,10 +76,12 @@ for (const k of (query.get('off') ?? '').split(',')) if (k in R.on) R.on[k].valu
 const P = loadTuning();
 if (store.get('assist') !== null) P.assist = store.get('assist');
 await progress(.08, 'Laying out the circuit');
-const world = thousandHills();
+const world = thousandHills({ width: roadWidth });
+// the panels are printed with Montserrat: it must be loaded first (at most 3 s, then the fallback font)
+await Promise.race([Promise.all(['500 40px Montserrat', '700 40px Montserrat', '800 40px Montserrat'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
 await progress(.14, 'Printing the NEST Gates panels');
 const logos = await loadLogos(), art = brandArt(logos, renderer);
-await progress(.22, 'Building the hills, the lake and the tunnel');
+await progress(.22, 'Building the hills, the village and the tunnel');
 const circuit = buildCircuit(scene, art, world, { quality });
 await progress(.55, 'Planting tea, trees and the town');
 const scenery = buildScenery(scene, art, circuit, { quality });
@@ -95,7 +99,7 @@ const motionSetting = () => store.get('reduced') ?? 'auto';
 const wantsReduced = () => query.has('reduced') || motionSetting() === 'on' || (motionSetting() === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let reduced = wantsReduced();
 if (reduced) R.on.blur.value = 0;
-const fx = createEffects(scene, race, world.road, { reduced, smoke: full });
+const fx = createEffects(scene, race, world.road, { reduced, smoke: full, barrier: world.surf.barrier });
 const applyReduced = () => { reduced = wantsReduced(); fx.reduced = reduced; R.on.blur.value = full && !reduced ? 1 : 0; };
 fx.setScale(innerHeight); addEventListener('resize', () => fx.setScale(innerHeight));
 const rush = document.createElement('div'); rush.className = 'rush'; ui.prepend(rush); // the nitro speed streaks round the edges
@@ -104,11 +108,14 @@ for (const l of rivalLooks) l.car.visible = false;
 // the screens and displays
 const hud = createHud(ui), raceHud = createRaceHud(ui, world.road);
 // touch sits under the menus
-const touch = touchControls(ui, (t, values) => { stopAuto(); stepper.push(t, (inp) => Object.assign(inp, values)); }, { onPause: () => pause() });
+// touch: corner speed is automatic unless it is switched off in Settings
+const touchCorner = () => (store.get('touchCorner') ?? 1) === 1;
+const touch = touchControls(ui, (t, values) => { stopAuto(); stepper.push(t, (inp) => Object.assign(inp, values)); }, { onPause: () => pause(), corner: touchCorner });
 const screens = createScreens(ui), debug = createDebugPanel(ui), sliders = createSliders(ui, P);
 const menus = createMenus(screens, { logoUrl: `${import.meta.env?.BASE_URL ?? './'}logos/rally.png` });
-const volumes = { master: .8, engine: .8, effects: .8, ...(store.get('volumes') ?? {}) };
-const sound = createSound({ volumes });
+// the engine and effects start quieter than before, under the music, so the game is less noisy
+const volumes = { master: .8, engine: .5, effects: .55, music: .7, ...(store.get('volumes') ?? {}) };
+const sound = createSound({ volumes, base: import.meta.env?.BASE_URL ?? './' });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => sound.unlock(), true);
 raceHud.show(false);
 
@@ -147,18 +154,19 @@ function toMenu() {
 }
 // the car on the grid behind the title
 function parkCar() {
-	const s = 74, [x, y, z] = world.road.at(s, -2.4);
+	const s = 74, [x, y, z] = world.road.at(s, -world.layout.lane/2);
 	playerLook.car.position.set(x, y, z); playerLook.car.rotation.set(0, -world.road.heading(s), 0, 'YXZ');
 	for (const f of playerLook.flames) f.power.value = 0;
 }
 function openSettings() {
 	menus.settings({
-		values: { ...volumes, quality, reduced: motionSetting(), assist: P.assist ? 1 : 0 },
+		values: { ...volumes, quality, reduced: motionSetting(), assist: P.assist ? 1 : 0, touchCorner: touchCorner() ? 1 : 0 },
 		onChange(key, v) {
 			if (key in volumes) { volumes[key] = v; sound.setVolume(key, v); store.set('volumes', volumes); }
 			else if (key === 'quality') { store.set('quality', v); if (v !== quality) { const u = new URL(location.href); u.searchParams.delete('q'); location.replace(u); } }
 			else if (key === 'reduced') { store.set('reduced', v); applyReduced(); }
 			else if (key === 'assist') { P.assist = v; store.set('assist', v); }
+			else if (key === 'touchCorner') store.set('touchCorner', v);
 		},
 		onBack: toMenu,
 		onClearBest: () => { store.set('best', {}); store.set('ghost', null); },
@@ -216,7 +224,7 @@ const said = (e) => {
 };
 
 const stepper = createStepper({
-	input: { throttle: 0, brake: 0, slide: false, steer: 0, analog: false, drift: false, nitro: false, reset: false },
+	input: { throttle: 0, brake: 0, slide: false, steer: 0, analog: false, drift: false, nitro: false, reset: false, corner: false },
 	step(dt, input) {
 		if (!sim || paused) return;
 		for (const l of looks) l.was = pick(l.sim.c);
@@ -237,7 +245,7 @@ const kb = keyboard((t, values) => { stopAuto(); stepper.push(t, (inp) => Object
 const pad = gamepad();
 
 // the picture
-const cam = chaseCamera(camera, world.road);
+const cam = chaseCamera(camera, world.road, { barrier: world.surf.barrier });
 // C or the pad's Y: chase, close behind, bonnet. The choice is kept for next time
 cam.mode = store.get('camera') ?? 'chase';
 function nextCamera() { cam.mode = CAMERAS[(CAMERAS.indexOf(cam.mode) + 1) % CAMERAS.length]; store.set('camera', cam.mode); raceHud.banner(CAMERA_NAMES[cam.mode], 1); }
@@ -250,10 +258,28 @@ const cpu = { steps: 0, sim: 0, draw: 0, frames: 0 }; // milliseconds spent in t
 // put the player at a metre (screenshots round the lap)
 const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, createCar(world, { s, d, v: 40/3.6 })); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
 // all cars together near a metre, driving (frame time checks with four cars)
-const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: i % 2 ? 3 : -3, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
+const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: (i % 2 ? 1 : -1)*world.layout.lane/2, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
 // freeze: the picture stays still (driving and effects stop) while it keeps drawing, for before and after pictures
 let frozen = false, view = null;
 window.nest = { fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, view: (fn) => { view = fn; }, cam, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
+// prepare everything the first race needs while the loading screen is up, so nothing is built or compiled mid race:
+// the racing line and speed plan, every shader (rivals, ghost, nitro flames, effects shown for a moment), every texture
+prepareRace(world, P);
+sound.prepare();
+{
+	const hidden = [];
+	for (const o of [...rivalLooks.map((l) => l.car), ghostLook]) if (!o.visible) { o.visible = true; hidden.push(o); }
+	fx.show(true);
+	renderer.compile(scene, camera);
+	const seen = new Set();
+	scene.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of Object.values(m)) if (v?.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); } });
+	// and one real picture with everything in it, nothing left out for being off screen: on Windows the browser finishes
+	// each shader only when it first draws with it, which froze the first race start for 0.15 s. The loading screen covers it
+	const culled = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+	race.update(0); if (full) race.render(); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+	for (const o of culled) o.frustumCulled = true;
+	for (const o of hidden) o.visible = false;
+}
 if (freeAt !== null) start('free'); else toMenu();
 renderer.setAnimationLoop((now) => {
 	const t0 = performance.now();
@@ -285,6 +311,7 @@ renderer.setAnimationLoop((now) => {
 		fx.update(looks.map((l) => ({ c: l.sim.c, car: l.car, player: l.sim.player })), paused || shot || frozen ? 0 : dt);
 		if (!paused && !frozen) sound.update(sim.player.c, stepper.input, sim, dt);
 		sound.hush(paused || shot);
+		sound.music.set(shot ? 'off' : paused ? 'pause' : 'race');
 		if (!frozen) fx.applyShake(camera);
 		rush.style.opacity = reduced ? 0 : (sim.player.c.power*.85).toFixed(3);
 		hud.update(sim.player.c, dt);
@@ -307,12 +334,13 @@ renderer.setAnimationLoop((now) => {
 		camera.lookAt(c.x - rx*2.6, c.y + .8, c.z - rz*2.6);
 		if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
 		measure(now, dt);
-		sound.hush(true); // quiet behind the title
+		sound.hush(true); // quiet behind the title, apart from the title song
+		sound.music.set(shot ? 'off' : 'title');
 	}
 	// the tunnel: darker and dustier inside, faded over about 0.3 s, always back to the old values outside
 	const inTunnel = sim ? (() => { const s = world.road.locate(camera.position.x, camera.position.z, sim.player.c.s - 6).s; return s > TUNNEL.from - 3 && s < TUNNEL.to - 6 ? 1 : 0; })() : 0;
 	dark += (inTunnel - dark)*(1 - Math.exp(-dt/.3*3));
-	scene.environmentIntensity = sky*(1 - dark*.75); race.haze.value = haze + dark*.03;
+	scene.environmentIntensity = sky*(1 - dark*.75); race.haze.value = haze + dark*.003; // a little dustier: thicker turned the exit into a white wall that hid the road
 	race.update(still || !sim ? 0 : dt);
 	const t2 = performance.now();
 	if (full) race.render(); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }

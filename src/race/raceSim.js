@@ -12,8 +12,8 @@ const KMH = 1/3.6;
 
 // careful, balanced, brave. Tuned so a rival's best lap alone is Easy 49 to 53 s, Normal 44 to 47 s, Hard 40 to 42 s
 export const DIFFICULTY = {
-	easy: { skill: [.765, .785, .8], drift: [.2, .3, .4], nitro: [.25, .35, .45], errors: [.7, .6, .5], react: [.35, .65], catchUp: true },
-	normal: { skill: [.86, .88, .9], drift: [.45, .6, .8], nitro: [.45, .6, .8], errors: [.45, .35, .3], react: [.25, .45], catchUp: true },
+	easy: { skill: [.83, .85, .865], drift: [.2, .3, .4], nitro: [.25, .35, .45], errors: [.7, .6, .5], react: [.35, .65], catchUp: true },
+	normal: { skill: [.87, .885, .9], drift: [.45, .6, .8], nitro: [.45, .6, .8], errors: [.45, .35, .3], react: [.25, .45], catchUp: true },
 	hard: { skill: [.96, .975, .99], drift: [.75, .9, 1], nitro: [.8, .9, 1], errors: [.2, .12, .08], react: [.15, .3], catchUp: false },
 };
 export const RIVALS = [
@@ -26,6 +26,8 @@ const NEAR = { from: 1.9, to: 5, speed: 90*KMH }; // near miss: the gap between 
 const LIGHT_GAP = 1, PERFECT = .3, SLIP_FILL = .045, NEAR_MISS = .04, CLEAN_LAP = 1/3, CAR_R = .98, CIRCLES = [-1.45, 0, 1.45];
 
 let cache = null; // the line and the profiles only depend on the road and the tuning
+// prepareRace: plan them now (during loading), not on the first start, where it froze the picture for about 0.14 s
+export const prepareRace = (world, P) => { linesFor(world, P); };
 function linesFor(world, P) {
 	if (cache && cache.world === world && cache.P === P) return cache;
 	const line = racingLine(world.road, P);
@@ -38,7 +40,8 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 	const { road } = world, L = road.length, rnd = random(seed), D = DIFFICULTY[difficulty] ?? DIFFICULTY.normal;
 	const { line, profile } = linesFor(world, P);
 	// the grid: two by two behind the line, the player at the back on the right
-	const slots = [[START_METRE - 8, -2.8], [START_METRE - 14, 2.8], [START_METRE - 20, -2.8], [START_METRE - 26, 2.8]];
+	const g = (world.layout?.lane ?? 5.6)/2; // the two middle lanes
+	const slots = [[START_METRE - 8, -g], [START_METRE - 14, g], [START_METRE - 20, -g], [START_METRE - 26, g]];
 	const cars = [];
 	const add = (who, slot) => {
 		const [s, d] = slot, c = createCar(world, { s, d, v: 0 });
@@ -110,6 +113,9 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 			if (rel < 0) {
 				const jn = -1.2*rel/2; // equal cars, a soft bounce
 				setVel(a, vax + nx*jn, vaz + nz*jn, jn); setVel(b, vbx - nx*jn, vbz - nz*jn, jn);
+				// the car that leans in pays: it loses more speed than the one it pushes, so barging is never quicker
+				const aIn = -(vax*nx + vaz*nz), bIn = vbx*nx + vbz*nz, pusher = aIn > bIn ? a : b, push = max(aIn, bIn);
+				if (push > .2) pusher.v *= 1 - min(.05, .02*push);
 				if (sim.t - was > .5) { emit('carHit', A, { other: B, strength: -rel }); }
 			}
 			A.contactT[key] = sim.t;

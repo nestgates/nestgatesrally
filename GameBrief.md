@@ -21,14 +21,14 @@ It is a showpiece for NEST Gates, a digital team in Kigali. A visitor should thi
 
 | Path | What it is |
 |---|---|
-| `engine/race.js` | Road, land, houses, trees, water, smoke, sun, reflections and picture effects |
+| `engine/race.js` | Road, land, houses, trees, smoke, sun, reflections and picture effects |
 | `engine/car.js` | Car bodies, paint, livery and wheels |
 | `engine/track.js` | The circuit and its zones |
 | `reference/originalDemo.js` | A small demo that shows how `race.js` is used. Its `drive()` function is a simple arcade model: use it as a starting idea, then go well beyond it |
 | `reference/*.png` | Test renders of this circuit in this engine. They prove that it works. They are not the quality target |
 | `brand/` | NEST Gates logos |
 
-The engine, circuit, dirt road, water, tunnel, livery and light mode were rendered together on three.js 0.186.1 in headless Chrome without errors. Nothing has been tested on a real graphics card or phone, and the driving in section 4 has not been built yet.
+The engine, circuit, dirt road, tunnel, livery and light mode were rendered together on three.js 0.186.1 in headless Chrome without errors. Nothing has been tested on a real graphics card or phone, and the driving in section 4 has not been built yet.
 
 ## 3. Technical setup
 
@@ -50,8 +50,9 @@ Treat the car as one body with two directions: where the nose points and where t
 2. **Grip driving:** movement follows the nose quickly. Steering is sharp at low speed and calmer at high speed.
 3. **Drift:** starts above about 60 km/h (45 on dirt) when the player steers and presses drift. On keyboard, S is the drift and brake key: with Q or W held, while steering above the drift minimum, it drifts and does not brake; in every other case it brakes, and at a standstill it reverses. Pressing S on a straight and then steering with Q or W held turns the braking into a drift. When a drift ends with S still down, S does not brake until it is pressed again or Q and W are both let go, so the car does not lurch out of the drift. Letting go of Q and W during a drift with S down ends the drift cleanly, then brakes. On gamepad, brake starts a drift only as a quick tap, under 0.2 s, while steering with throttle held. Normal braking into a corner never starts a drift. The nose swings into the corner and movement follows slowly. Steering now controls the drift angle and the path: about 10 degrees at full counter steer, 25 neutral, 40 full in, capped at 50, so it never spins out. The path turns with lateral grip f·A_lat/v, where f is about 0.45 at full counter steer, 0.70 neutral and 0.95 full in, blended smoothly and limited at low speed, so the three give clearly different radii.
 4. **Leaving a drift:** straighten up, or release drift with the steering centred. The car catches itself smoothly in about 0.3 s, with no snap and no sudden loss of speed. The nose returns to the path for about 70 percent of the angle and the path moves for about 30 percent (a slider). Leaving a 40 degree drift with the steering released turns the path by no more than 15 degrees.
+4b. **The drift angle grows with the key.** A drift starts at 30 percent of its full angle and reaches the full angle after 0.6 s of holding S or Space (two sliders). Released, the angle stays where it is until the player straightens up. Measured: a 0.1 s tap gives about 17 degrees, a 0.3 s press about 26, a 0.8 s hold about 40. The nose swings at speed 4 (a slider). Small slides earn little nitro, big ones more.
 5. A drift costs a little speed (a slider) and never corners tighter than full grip on asphalt: f stays below 1. On dirt it may match grip. Following the clean line costs nothing. So drifting is a trade: lose a little now, earn nitro for later.
-6. **Dirt** makes drifts start easier and run longer, and cuts cornering grip by only about 5 percent. **Water** slows the car a little and throws spray. **Grass** slows it a lot, but never traps it.
+6. **Dirt** makes drifts start easier and run longer, and cuts cornering grip by only about 5 percent. Its dust stays light, low and behind the wheels: it never hides the car, the road ahead or a rival. **Grass** slows it a lot, but never traps it.
 7. Hills give weight: slightly slower up, faster down, and the car lies along the road.
 8. **Barriers forgive.** A glancing hit slides along with sparks and a small speed loss. A direct hit costs a lot of speed but turns the car back towards the road. No sticking, no flying. Speed kept on impact = max(0.25, cos α·(1 − 0.25·sin α)), where α is the angle between the path and the barrier. Barriers run continuously 9 m either side of the centre line, with a 2 m grass verge, until the circuit is reviewed.
    **A barrier may never carry the car through a bend faster than it could be driven.** When the car touches the outer barrier of a bend, take the tightest curvature bending away from that barrier, from 5 m behind to 15 m ahead; the bend grip limit is sqrt(A_lat/curvature). If the car is above that limit, then for 1 s after the last contact the engine and nitro stop pushing and heavy scraping slows the car, 45 m/s² in all, until it is down to half the bend grip limit. Below the limit, on straights and against the inner barrier, barriers stay as forgiving as above. The four numbers are on sliders. Contacts less than 1 s apart count as one hit; sparks and sound still follow every contact.
@@ -94,11 +95,15 @@ Treat the car as one body with two directions: where the nose points and where t
 | Zigzag drifting on a straight | Earns almost nothing |
 | Braking normally into a corner | Never starts a drift |
 | Barrier at 10 degrees, and head on | About 6 % lost; 75 % lost, pointing back along the road |
-| A keyboard driver who never brakes (throttle always on, steering left, right or off, 0.2 s late), with and without nitro | Best lap at least 1.5 s slower than the clean bot |
+| A keyboard driver who never brakes (throttle always on, steering left, right or off, 0.2 s late), with and without nitro, in the middle or on the racing line | Best lap at least 1.5 s slower than the clean bot on the racing line |
 | A clumsy driver who touches the barriers a few times a lap | Less than 3 s slower than the clean bot |
 | Drifting with nitro | The fastest way round, faster than every other driver above |
 | A light brush on a straight or a fast bend | Costs almost nothing |
 | Steering pressed into a wall for 2 s | Counts one hit |
+| A drift tap of 0.1 s, a press of 0.3 s, a hold of 0.8 s | About 13 to 22, 23 to 33 and over 35 degrees; nitro earned grows with each |
+| A rough driver holding A (corner speed) | No barrier hits and a lap of 42 to 47 s |
+| A skilled driver without A | At least 2 s a lap faster than the best driver holding A |
+| Corner speed alone | Never speeds the car up; brakes smoothly to the bend speed and holds it |
 
 Same inputs at different picture rates match because keyboard input is timestamped and applied at the matching step. Gamepads are read once per picture, so for them it holds within one picture.
 
@@ -107,6 +112,12 @@ A rough estimate gives an ideal lap near 39 to 40 seconds. A good human lap will
 ### Help for new players
 
 Automatic gears only; gear changes are for sound and display. Gentle steering help, On by default, nudges the car towards the road and can be turned off. Keyboard steering ramps in quickly, because a key is all or nothing.
+
+**Corner speed (A).** While A is held, the car looks about 160 m ahead along the road and slows smoothly to a safe speed for the coming bend, planned with about 70 percent of cornering grip, and holds it. It never speeds the car up: Q still accelerates, but only up to that speed. A with S while steering still drifts. A small "Corner speed" sign shows the target speed while it works. Gamepad: left bumper. Touch: automatic, On by default, with a switch in Settings.
+
+### The road
+
+24 m wide, four marked lanes, barriers 2 m beyond each edge. The width is one number (`ROAD_WIDTH` in `src/driving/world.js`): everything beside the road (land, barriers, kerbs, tunnel, arches, boards, flags, crowd, houses, trees, camera limits, steering help, start grid, arrows, tyre marks) follows it. `?width=14` or `?width=28` compares other widths. Rivals use the whole width and overtake.
 
 ## 5. The circuit
 
@@ -117,7 +128,7 @@ Automatic gears only; gear changes are for sound and display. Gentle steering he
 | 0 to 300 | City start | Perfect start, first nitro burn, then brake hard | Coloured houses, crowd, reflections on the car |
 | 300 to 630 | Hill climb | Linked bends uphill, first drifts fill the bar | Eucalyptus trees with light through the leaves, wide hill views |
 | 630 to 980 | Tea fields | Long drifts on red dirt. The best place to earn nitro | Rows of tea, red dust |
-| 980 to 1260 | Lake crossing | Fly through shallow water, pick a line past rivals | Splash and ripples |
+| 980 to 1260 | Village | Fast sweeps through a roadside village, pick a line past rivals | Houses, banana plants, trees, a crowd on both sides, NEST Gates boards and flags |
 | 1260 to 1395 | Eucalyptus run | One long right bend, build speed for the tunnel | Tall trees, moving shadows on the road |
 | 1395 to 1505 | Tunnel | **Nitro zone:** fast and nearly straight | Flames in the dark, dusty air, sun rays through the gaps |
 | 1505 to 1752 | Final bends | Two fast right bends, last chance to use nitro | Speed blur, banners, finish arch |
@@ -159,7 +170,8 @@ The nitro bar is lime, glows when full and shows drift gain as it is earned. It 
 |---|---|---|
 | Throttle | Q, or up | Right trigger |
 | Brake | S, or down (it drifts instead when Q or W is held while steering at speed) | Left trigger |
-| Steer | Left and right, or A and D | Left stick |
+| Steer | Left and right arrows only | Left stick |
+| Corner speed (hold) | A | Left bumper |
 | Drift | S with Q or W held while steering, or Space | A, or a quick brake tap with throttle held |
 | **Nitro** | W, or N | Right bumper |
 | Camera | C | Y |
@@ -174,7 +186,7 @@ The nitro bar is lime, glows when full and shows drift gain as it is earned. It 
 * Menus work with keyboard, gamepad and touch, with visible focus.
 * Small interface motion where it helps: the loading bar turns into the Start button, tabs in settings glide, switches squash slightly, and clearing best times needs a hold. Nothing more.
 * Respect reduced motion: no camera shake, no blur, no flashes.
-* Sound is made in code with Web Audio: engine following revs and load, tyre noise by surface and slip, nitro whoosh, wind, water, gravel, impacts, countdown. Separate Master, Engine and Effects sliders. Start audio only after a tap or key. No copyrighted music.
+* Sound is made in code with Web Audio: engine following revs and load, tyre noise by surface and slip, nitro whoosh, wind, gravel, impacts, countdown. Music: the owner's own songs in `music/` (UMUDIHO on the title, the other six shuffled in races), with their own Music slider; the engine and effects start quieter under them. Separate Master, Engine, Effects and Music sliders. Start audio only after a tap or key. No music the owner has no rights to.
 
 ## 9. Quality levels and speed
 
@@ -194,13 +206,13 @@ Choose a level at first start by measuring real frame time for a few seconds, no
 
 Measured in the test scene with only about 100 trees, 22 houses and one car: 2.5 to 4.3 million triangles per frame in the full picture, and 2.3 million in the light picture. **The scene is already heavy before rivals and crowds, so Low needs real cuts, not only switches.**
 
-Show a real loading bar. Building the land and cars takes noticeable time, so spread the work and keep the page responsive.
+Show a real loading bar. Building the land and cars takes noticeable time, so spread the work and keep the page responsive. Prepare everything the first race needs during loading (the racing line, every shader with one real picture, the sound), so the race never freezes.
 
 ## 10. Things to know about the engine
 
 Learned by reading and running it. These will save you hours.
 
-1. **Light mode.** Setting `on.something.value = 0` hides an effect, but most of the full screen passes still run and still cost time. For Low, do not call `race.render()`. Set `on.mirror`, `on.parallax` and the rest to 0, then call `renderer.setRenderTarget(null)` and `renderer.render(scene, camera)`. Without `setRenderTarget(null)` the picture freezes, because the water simulation leaves another target active. This route was tested and works.
+1. **Light mode.** Setting `on.something.value = 0` hides an effect, but most of the full screen passes still run and still cost time. For Low, do not call `race.render()`. Set `on.mirror`, `on.parallax` and the rest to 0, then call `renderer.setRenderTarget(null)` and `renderer.render(scene, camera)`. Without `setRenderTarget(null)` the picture freezes, because one of the engine's own passes leaves another target active. This route was tested and works.
 2. **Surfaces.** `road.road()` covers the whole lap with one material. For dirt, build sections with `road.strip([[-7, 0], [0, .04], [7, 0]], material, { from, to })`. Tested dirt: `asphalt({ lines: false, tint: 0xb5653a, depth: .055 })`.
 3. **Slopes.** `road.place()` turns an object but does not tilt it. Work out pitch from the height a little ahead and behind.
 4. **Finding your place.** `road.where(x, z, guess)` scans every sample and creates objects. It is too wasteful for every car at 120 steps per second. Write a small local search that starts from the last known position.
@@ -209,9 +221,9 @@ Learned by reading and running it. These will save you hours.
 7. **Two switches named `on`.** `race.js` and `car.js` both export one. Import them under different names.
 8. **Smoke** fills a 3D grid on the processor every frame. Measure it, and limit rivals to a few puffs.
 9. **Flames.** Only the first 4 created get heat haze. Create the player's two before any rival's. Drive them with `flame.power.value` from 0 to 1.
-10. **Water** cannot be rotated, and it only shows where the ground is lower. The tested placement is in `track.js`. The land around the lake must go down to about 4 m below zero.
+10. **Nothing under the road.** The Village road runs at normal height; the circuit has no dip for anything to sit in.
 11. **Parallax depth** above .06 tears.
-12. **Tunnel look.** Tested with haze at .03 and `scene.environmentIntensity` at .2, sun at `{ height: 27, turn: -72 }`. Fade in and out over about 0.3 s, and always restore the old values.
+12. **Tunnel look.** Haze tested at .03 turned the tunnel exit into a white wall that hid the road in play; the game adds only .003. Tested with `scene.environmentIntensity` at .2, sun at `{ height: 27, turn: -72 }`. Fade in and out over about 0.3 s, and always restore the old values.
 13. **Private parts.** `race.js` reads `sun.shadow._cascadeData`. This is why the three.js version is pinned.
 
 ## 11. Phases
@@ -228,11 +240,11 @@ Rivals, start lights, checkpoints, laps, positions, results, restart, time trial
 **Done when:** 20 simulated races finish with no rival stuck, and I can win on Easy and lose on Hard.
 
 ### Phase 3: the look
-Our car, hills, houses, trees, tea rows, road surfaces, light, lake, tunnel, banners, crowd. Build **one finished 200 m stretch first** and show me before doing the rest.
+Our car, hills, houses, trees, tea rows, road surfaces, light, village, tunnel, banners, crowd. Build **one finished 200 m stretch first** and show me before doing the rest.
 **Done when:** I approve screenshots of all seven zones.
 
 ### Phase 4: effects
-Smoke, dust, splash, sun rays, blur, full nitro effects. Each has a before and after picture. Driving results must not change.
+Smoke, dust, sparks, sun rays, blur, full nitro effects. Each has a before and after picture. Driving results must not change.
 
 ### Phase 5: finish
 Sound, menus, touch, quality levels, loading, settings, accessibility, error message when WebGL2 is missing.

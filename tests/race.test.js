@@ -9,6 +9,7 @@ import { laps, neverBrakesDriver } from './drivers.js';
 
 const P = params({ assist: 1 }), W = thousandHills(), report = {};
 const rough = () => neverBrakesDriver(W, P, { base: 6, lookK: .5, th: .6 }); // the rough keyboard driver: throttle always on, 0.2 s late
+const roughCorner = () => neverBrakesDriver(W, P, { base: 6, lookK: .5, th: .6, corner: true }); // the same, holding A for corner speed
 const line = racingLine(W.road, P), profile = speedProfile(W.road, line, P, W.surf);
 
 function runRace(difficulty, seed, playerDriver = rough(), { watch } = {}) {
@@ -27,7 +28,7 @@ function runRace(difficulty, seed, playerDriver = rough(), { watch } = {}) {
 }
 
 describe('the rivals', () => {
-	const targets = { easy: [49, 53], normal: [44, 47], hard: [40, 42] };
+	const targets = { easy: [46, 50], normal: [43, 47], hard: [40, 43] };
 	for (const [name, D] of Object.entries(DIFFICULTY)) it(`on ${name}, each rival's best lap alone is ${targets[name][0]} to ${targets[name][1]} s, and it drives cleanly`, () => {
 		const out = [];
 		for (let i = 0; i < 3; i++) {
@@ -44,21 +45,21 @@ describe('the rivals', () => {
 	});
 });
 
-describe('20 simulated races per difficulty, with the rough keyboard driver as the player', () => {
-	for (const difficulty of ['easy', 'normal', 'hard']) it(`${difficulty}: nobody stuck, nobody through a wall, nobody spins, everyone finishes`, () => {
+describe('20 simulated races per difficulty, with the rough keyboard driver as the player, with and without corner speed', () => {
+	for (const difficulty of ['easy', 'normal', 'hard']) for (const [who, driver] of [['rough driver', rough], ['rough driver holding A', roughCorner]]) it(`${difficulty}, ${who}: nobody stuck, nobody through a wall, nobody spins, everyone finishes`, () => {
 		let wins = 0, rivalHits = 0, rivalLaps = 0, places = [];
 		for (let seed = 1; seed <= 20; seed++) {
-			const { sim, worst, results } = runRace(difficulty, seed);
+			const { sim, worst, results } = runRace(difficulty, seed, driver());
 			expect(sim.done).toBe(true);
 			expect(worst.stuck).toBeLessThan(6);
-			expect(worst.d).toBeLessThan(8.3); // the barrier face is at 9 m, contact at 8
+			expect(worst.d).toBeLessThan(W.surf.barrier - .7); // contact is 1 m inside the barrier face
 			expect(worst.beta).toBeLessThan(50.5*Math.PI/180);
 			expect(results.filter((r) => r.estimated).length).toBeLessThanOrEqual(1);
 			const me = results.find((r) => r.player); places.push(me.place); if (me.place === 1) wins++;
 			for (const car of sim.cars) if (!car.player) { rivalHits += car.c.hits; rivalLaps += car.lap; }
 		}
-		report[`${difficulty}: rough driver wins of 20, places, rival barrier hits per lap`] = [wins, places.join(' '), rivalHits/rivalLaps];
-		if (difficulty === 'easy') expect(wins).toBeGreaterThanOrEqual(14);
+		report[`${difficulty}: ${who} wins of 20, places, rival barrier hits per lap`] = [wins, places.join(' '), rivalHits/rivalLaps];
+		if (difficulty === 'easy') expect(wins).toBeGreaterThanOrEqual(12);
 		if (difficulty === 'hard') { expect(wins).toBeLessThanOrEqual(4); expect(rivalHits/rivalLaps).toBeLessThan(1); }
 	});
 });

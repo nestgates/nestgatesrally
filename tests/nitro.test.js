@@ -50,7 +50,7 @@ describe('pending gain', () => {
 	it('is lost on a barrier hit, and the hit never empties the bar', () => {
 		const w = bendWorld(), c = createCar(w, { s: 50, v: 100*KMH, bar: .5 });
 		let pendingSeen = 0, hit = false;
-		run(c, w, P, 4, (car, t) => ({ analog: true, throttle: 1, steer: t < .2 ? 1 : -1, drift: true }), (car) => { if (!hit) pendingSeen = Math.max(pendingSeen, car.pending); hit ||= car.contact; if (hit) return false; });
+		run(c, w, P, 4, (car, t) => ({ analog: true, throttle: 1, steer: t < 1 ? .6 : -1, drift: true }), (car) => { if (!hit) pendingSeen = Math.max(pendingSeen, car.pending); hit ||= car.contact; if (hit) return false; });
 		expect(hit).toBe(true);
 		expect(pendingSeen).toBeGreaterThan(0);
 		expect(c.pending).toBe(0);

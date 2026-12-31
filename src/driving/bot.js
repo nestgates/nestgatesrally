@@ -3,11 +3,12 @@ import { wrapAngle, clamp } from './trackModel.js';
 
 const { abs, sqrt, sin, atan2, min, max, cos } = Math;
 
-// options: { line: metres right of the middle, speed: fixed target m/s, drift: (car, ahead) => bool, grip: lateral m/s² to plan with }
+// options: { line: metres right of the middle, path: a racing line to follow instead (offset(s), curvature(s)),
+// speed: fixed target m/s, drift: (car, ahead) => bool, grip: lateral m/s² to plan with }
 export function createBot(world, P, options = {}) {
 	const { road } = world;
 	return (c) => {
-		const look = 6 + abs(c.v)*.35, [tx, , tz] = road.at(c.s + look, options.line ?? 0);
+		const look = 6 + abs(c.v)*.35, [tx, , tz] = road.at(c.s + look, options.path ? options.path.offset(c.s + look) : options.line ?? 0);
 		const err = wrapAngle(atan2(tz - c.z, tx - c.x) - c.thM), dist = Math.hypot(tx - c.x, tz - c.z);
 		const kappa = 2*sin(err)/max(dist, 1); // pure pursuit: the curvature that reaches the point
 		const av = max(abs(c.v), 1);
@@ -16,7 +17,7 @@ export function createBot(world, P, options = {}) {
 			const grip = options.grip ?? P.aLat*.85;
 			target = P.vNitroTop;
 			for (let k = 0; k < 160; k += 4) {
-				const r = 1/max(abs(road.curvature(c.s + k)), 1e-4);
+				const r = 1/max(abs((options.path ?? road).curvature(c.s + k)), 1e-4);
 				target = min(target, sqrt(sqrt(grip*r)**2 + 2*P.brake*.6*k));
 			}
 		}

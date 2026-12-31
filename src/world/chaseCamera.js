@@ -3,11 +3,12 @@
 import { wrapAngle } from '../driving/trackModel.js';
 
 const { cos, sin, exp, max } = Math;
-const INSIDE = 8.3; // metres from the middle: the barrier face is at 9 and the tunnel wall just beyond it
 export const CAMERAS = ['chase', 'close', 'bonnet'];
 export const CAMERA_NAMES = { chase: 'Chase camera', close: 'Close camera', bonnet: 'Bonnet camera' };
 
-export function chaseCamera(camera, road) {
+// barrier: the barrier face, metres from the middle; the camera stays 0.7 m inside it (the tunnel wall is just beyond)
+export function chaseCamera(camera, road, { barrier = 9 } = {}) {
+	const INSIDE = barrier - .7;
 	let look = null, fov = null, back = 0, mode = 'chase';
 	return {
 		get mode() { return mode; },

@@ -20,9 +20,13 @@ function noiseBuffer(ctx, seconds = 2) {
 	return b;
 }
 
-export function createSound({ volumes = { master: .8, engine: .8, effects: .8 } } = {}) {
+import { createMusic } from './music.js';
+
+// volumes: master, engine, effects, music (0 to 1). base: where the music folder is
+export function createSound({ volumes = { master: .8, engine: .5, effects: .55, music: .7 }, base = './' } = {}) {
 	let ctx = null, n = null; // n: the nodes, made on unlock
 	const vol = { ...volumes };
+	const music = createMusic({ base }); music.setVolume(vol.music ?? .7); music.setMaster(vol.master ?? .8);
 	const aim = {}; // the level each part is heading for, for the checks
 	const glide = (param, value, time = .05, name) => { if (name) aim[name] = value; if (ctx) param.setTargetAtTime(value, ctx.currentTime, time); };
 
@@ -45,10 +49,9 @@ export function createSound({ volumes = { master: .8, engine: .8, effects: .8 } 
 		const sawG = gain(.5, shaper), sqG = gain(.3, shaper), hiG = gain(0, eTone);
 		saw.connect(sawG); sq.connect(sqG); hi.connect(hiG);
 		for (const o of [saw, sq, hi]) o.start();
-		// tyres: asphalt squeal (narrow band), dirt and gravel crunch (low noise), water hiss
+		// tyres: asphalt squeal (narrow band), dirt and gravel crunch (low noise)
 		const squeal = gain(0, fxBus), squealF = filter('bandpass', 1500, 9, squeal); loop().connect(squealF);
 		const crunch = gain(0, fxBus), crunchF = filter('lowpass', 700, .7, crunch); loop().connect(crunchF);
-		const hiss = gain(0, fxBus), hissF = filter('highpass', 1800, .5, hiss); loop().connect(hissF);
 		const roll = gain(0, fxBus), rollF = filter('lowpass', 220, .5, roll); loop().connect(rollF);
 		// wind: grows with speed
 		const wind = gain(0, fxBus), windF = filter('bandpass', 500, .4, wind); loop().connect(windF);
@@ -58,7 +61,8 @@ export function createSound({ volumes = { master: .8, engine: .8, effects: .8 } 
 		const scrape = gain(0, fxBus), scrapeF = filter('bandpass', 2600, 1.6, scrape); loop().connect(scrapeF);
 		const grind = gain(0, fxBus), grindF = filter('lowpass', 420, 1.2, grind); loop().connect(grindF);
 		const chop = ctx.createOscillator(), chopG = gain(.45); chop.frequency.value = 23; chop.connect(chopG); chopG.connect(scrape.gain); chop.start();
-		n = { master, engineBus, fxBus, eOut, eTone, saw, sq, hi, hiG, squeal, squealF, crunch, crunchF, hiss, roll, wind, windF, whoosh, whooshF, scrape, scrapeF, grind, chop, noise };
+		music.attach(ctx);
+		n = { master, engineBus, fxBus, eOut, eTone, saw, sq, hi, hiG, squeal, squealF, crunch, crunchF, roll, wind, windF, whoosh, whooshF, scrape, scrapeF, grind, chop, noise };
 	}
 
 	// one short sound: a beep, a thud
@@ -84,9 +88,17 @@ export function createSound({ volumes = { master: .8, engine: .8, effects: .8 } 
 	return {
 		get started() { return !!ctx && ctx.state === 'running'; },
 		get context() { return ctx; },
-		// from a tap or a key: make the sound and start it
-		unlock() { if (!ctx) build(); if (ctx?.state === 'suspended') ctx.resume(); },
-		setVolume(which, value) { vol[which] = value; if (n && !(which === 'master' && hushed)) glide(n[which === 'master' ? 'master' : which === 'engine' ? 'engineBus' : 'fxBus'].gain, value, .03); },
+		// during loading: make the sound now, silent until a tap or a key starts it (building it at the first tap took 0.05 s)
+		prepare() { if (!ctx) build(); },
+		// from a tap or a key: make the sound if it is not made yet, and start it
+		unlock() { if (!ctx) build(); if (ctx?.state === 'suspended') ctx.resume(); music.resume(); },
+		// the songs: title, race, pause or off (see music.js)
+		music,
+		setVolume(which, value) {
+			vol[which] = value;
+			if (which === 'music') { music.setVolume(value); return; }
+			if (which === 'master') music.setMaster(value);
+			if (n && !(which === 'master' && hushed)) glide(n[which === 'master' ? 'master' : which === 'engine' ? 'engineBus' : 'fxBus'].gain, value, .03); },
 		// quiet while paused or in menus, without stopping anything
 		hush(on) { if (on === hushed) return; hushed = on; aim.hushed = on; if (n) glide(n.master.gain, on ? 0 : vol.master, .08); },
 		// every picture. c: the player car state; input: what the player holds; sim: the race (lights, state)
@@ -108,7 +120,6 @@ export function createSound({ volumes = { master: .8, engine: .8, effects: .8 } 
 			const on = (s) => c.surface === s ? 1 : 0;
 			glide(n.squeal.gain, on('asphalt')*max(0, slideK)*.09, .05, 'squeal'); glide(n.squealF.frequency, 1300 + slip*900, .1);
 			glide(n.crunch.gain, (on('dirt') + on('grass')*.5)*min(1, v/20)*(.06 + max(0, slideK)*.18), .06, 'gravel');
-			glide(n.hiss.gain, on('water')*min(1, v/18)*.22, .05, 'water');
 			glide(n.roll.gain, min(1, v/30)*.12, .1);
 			glide(n.wind.gain, min(1, (v/60)**2)*.16, .2, 'wind'); glide(n.windF.frequency, 300 + v*14, .2);
 			// nitro
@@ -128,6 +139,6 @@ export function createSound({ volumes = { master: .8, engine: .8, effects: .8 } 
 			}
 		},
 		// what each part is doing now, for the checks
-		levels() { return n ? { ...aim, state: ctx.state } : null; },
+		levels() { return n ? { ...aim, state: ctx.state, music: { song: music.song, mode: music.mode, playing: music.playing, time: music.time, level: music.level, available: music.available } } : null; },
 	};
 }

@@ -1,3 +1,5 @@
+/* Montserrat, variable weight 100 to 900, Latin. SIL Open Font License 1.1, see public/fonts/OFL.txt */
+@font-face { font-family: Montserrat; src: url('/fonts/montserrat.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
 :root { --white: #f0f0f0; --black: #1a1a1a; --charcoal: #4f4e51; --lime: #b5cc3c; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black); color: var(--white); font: 500 14px/1.35 Montserrat, system-ui, sans-serif; }
@@ -11,6 +13,9 @@ canvas { display: block; }
 
 .hud[hidden] { display: none; }
 .hud { position: absolute; right: 28px; bottom: 28px; width: min(420px, 44vw); text-align: right; }
+.cornerSign { display: inline-flex; gap: 8px; align-items: baseline; margin-bottom: 8px; padding: 4px 10px; border-radius: 6px; background: #1a1a1acc; border: 1px solid #f0f0f044; font-size: 14px; font-weight: 500; }
+.cornerSign[hidden] { display: none; }
+.cornerValue { font-weight: 800; color: #b5cc3c; }
 .hudSpeed { font-weight: 800; font-size: 56px; line-height: 1; text-shadow: 0 2px 10px #000b; }
 .hudUnit { font-size: 16px; font-weight: 500; margin-left: 6px; opacity: .8; }
 .nitro { position: relative; height: 26px; margin-top: 10px; border-radius: 6px; background: #1a1a1acc; border: 2px solid #f0f0f055; overflow: hidden; }

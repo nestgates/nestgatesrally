@@ -3,8 +3,8 @@
 import { clock } from './raceHud.js';
 
 export const CONTROLS = [
-	['Q', 'accelerate'], ['W', 'nitro'], ['S', 'brake, or drift while steering at speed'], ['Arrows', 'steer'],
-	['Space', 'drift'], ['R', 'back on the road'], ['C', 'camera: chase, close behind, bonnet'], ['Esc', 'pause'],
+	['Q', 'accelerate'], ['W', 'nitro'], ['S', 'brake, or drift while steering at speed: hold it longer for a bigger drift'], ['Arrows', 'steer'],
+	['A', 'corner speed: hold it and the car slows to a safe speed for the next bend'], ['Space', 'drift'], ['R', 'back on the road'], ['C', 'camera: chase, close behind, bonnet'], ['Esc', 'pause'],
 ];
 
 export function createMenus(screens, { logoUrl }) {
@@ -43,7 +43,7 @@ export function createMenus(screens, { logoUrl }) {
 				const row = el('div', 'row', p);
 				button(row, 'Settings', onSettings).dataset.mode = 'settings';
 				button(row, 'Controls', onControls).dataset.mode = 'controls';
-				el('p', 'keysHelp', p, 'Q accelerate · W nitro · S brake, or drift while steering · arrows steer · C camera · Esc pause');
+				el('p', 'keysHelp', p, 'Q accelerate · W nitro · S brake, or drift while steering · arrows steer · A corner speed · C camera · Esc pause');
 			});
 			screens.layer.querySelector('button.primary')?.focus();
 		},
@@ -54,8 +54,8 @@ export function createMenus(screens, { logoUrl }) {
 				el('h2', '', p, 'Controls');
 				const list = el('dl', 'keyList', p);
 				for (const [k, what] of CONTROLS) { el('dt', '', list, k); el('dd', '', list, what); }
-				el('p', 'note', p, 'Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, Y changes the camera.');
-				el('p', 'note', p, 'Touch: steer on the left; brake, drift and nitro on the right. The car accelerates by itself.');
+				el('p', 'note', p, 'Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, left bumper holds corner speed, Y changes the camera.');
+				el('p', 'note', p, 'Touch: steer on the left; brake, drift and nitro on the right. The car accelerates by itself and slows for bends by itself (corner speed, a switch in Settings).');
 				el('p', 'note', p, 'Drift through bends to fill the nitro bar, then burn it on the straights.');
 				button(p, goText, onGo, 'primary').dataset.mode = 'go';
 			});
@@ -69,6 +69,7 @@ export function createMenus(screens, { logoUrl }) {
 				slider(left, 'Master', values.master, (v) => onChange('master', v));
 				slider(left, 'Engine', values.engine, (v) => onChange('engine', v));
 				slider(left, 'Effects', values.effects, (v) => onChange('effects', v));
+				slider(left, 'Music', values.music ?? .7, (v) => onChange('music', v));
 				el('h3', '', left, 'Picture');
 				choices(left, 'Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], values.quality, (v) => onChange('quality', v));
 				el('p', 'note', left, 'Changing the quality restarts the game with the new level.');
@@ -77,6 +78,8 @@ export function createMenus(screens, { logoUrl }) {
 				el('p', 'note', right, 'Reduced motion: no camera shake, no speed blur, no speed streaks.');
 				el('h3', '', right, 'Driving');
 				choices(right, 'Steering help', [[1, 'On'], [0, 'Off']], values.assist, (v) => onChange('assist', v));
+				choices(right, 'Touch corner speed', [[1, 'On'], [0, 'Off']], values.touchCorner, (v) => onChange('touchCorner', v));
+				el('p', 'note', right, 'On a touch screen the car slows by itself to a safe speed for each bend. On a keyboard hold A, on a gamepad the left bumper.');
 				el('p', 'note', right, 'Catch up help, on Easy and Normal only: a rival far behind may go up to 4 percent faster, and one far ahead up to 4 percent slower. Never in the last 300 m. Off on Hard and in time trial.');
 				// clearing best times needs a hold
 				const hold = button(right, 'Hold to clear best times', () => {}, 'hold');

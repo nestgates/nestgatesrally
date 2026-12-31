@@ -63,7 +63,7 @@ test('no dash characters in visible text, with tuning and debug open', async ({ 
 	expect(bad).toEqual([]);
 });
 
-test('keyboard extras: Q throttle, a drift with Space and D, then N nitro held with them', async ({ page }) => {
+test('keyboard extras: Q throttle, a drift with Space and the right arrow, then N nitro held with them', async ({ page }) => {
 	const bad = watch(page);
 	await page.goto('/?s=150&q=low');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
@@ -71,15 +71,15 @@ test('keyboard extras: Q throttle, a drift with Space and D, then N nitro held w
 	await page.keyboard.down('KeyQ'); await page.waitForTimeout(4000); // software drawing is slow: give it time
 	const moving = await state();
 	await page.evaluate(() => { window.nest.c.v = 30; }); // about 110 km/h, so the drift can start
-	await page.keyboard.down('KeyD'); await page.keyboard.down('Space'); await drive(page, 1.2);
+	await page.keyboard.down('ArrowRight'); await page.keyboard.down('Space'); await drive(page, 1.2);
 	const drift = await state();
 	await page.keyboard.up('Space');
 	await page.evaluate(() => { window.nest.c.bar = 1; });
 	await page.keyboard.down('KeyN'); await drive(page, .6);
 	const three = await state();
 	await page.screenshot({ path: 'shots/keyboardDrift.png' });
-	for (const k of ['KeyN', 'KeyD', 'KeyQ']) await page.keyboard.up(k);
-	console.log(`keys: ${(moving.v*3.6).toFixed(0)} km/h after Q, drift peak ${drift.peak.toFixed(0)}°, with Q D N held: steer ${three.steer.toFixed(2)}, nitro ${three.burning}`);
+	for (const k of ['KeyN', 'ArrowRight', 'KeyQ']) await page.keyboard.up(k);
+	console.log(`keys: ${(moving.v*3.6).toFixed(0)} km/h after Q, drift peak ${drift.peak.toFixed(0)}°, with Q, right and N held: steer ${three.steer.toFixed(2)}, nitro ${three.burning}`);
 	expect(moving.v).toBeGreaterThan(2);
 	expect(drift.peak).toBeGreaterThan(10);
 	expect(three.burning).toBe(true); expect(three.steer).toBeGreaterThan(.9);
@@ -100,5 +100,31 @@ test('keyboard: Q, W, S and an arrow held together all register, and S drifts in
 	expect(st).toMatchObject({ throttle: 1, nitro: true, slide: true, steerIn: 1, burning: true, keyBrake: 0 });
 	expect(st.steer).toBeGreaterThan(.9);
 	expect(st.peak).toBeGreaterThan(10);
+	expect(bad).toEqual([]);
+});
+
+test('corner speed: A slows to the bend speed before the hairpin, shows the sign, never speeds up; D does not steer', async ({ page }) => {
+	const bad = watch(page);
+	await page.goto('/?s=370&q=low');
+	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });
+	// 144 km/h, 30 m before the hairpin: planned at 14 m/s² of braking at most, corner speed starts braking about 40 m before
+	await page.evaluate(() => { window.nest.teleport(370); window.nest.c.v = 40; });
+	await page.keyboard.down('KeyQ'); await page.keyboard.down('KeyA'); await drive(page, 1.2);
+	const s = await page.evaluate(() => { const c = window.nest.c, sign = document.querySelector('.cornerSign'); return { v: c.v, target: c.cornerV, shown: !sign.hidden, text: sign.textContent }; });
+	await page.screenshot({ path: 'shots/cornerSpeed.png' });
+	await page.keyboard.up('KeyQ');
+	await drive(page, .5); // keys are applied at the game time they happened, and software drawing lags behind real time
+	// A alone from a slow speed: never faster
+	await page.evaluate(() => { window.nest.teleport(150); window.nest.c.v = 12; });
+	const v0 = await page.evaluate(() => window.nest.c.v); await drive(page, 1);
+	const v1 = await page.evaluate(() => window.nest.c.v);
+	await page.keyboard.up('KeyA');
+	// D: no steering any more
+	await page.keyboard.down('KeyD'); await drive(page, .3); const steer = await page.evaluate(() => window.nest.c.steer); await page.keyboard.up('KeyD');
+	console.log(`corner speed: ${(s.v*3.6).toFixed(0)} km/h against a target of ${(s.target*3.6).toFixed(0)}, sign "${s.text}"; A alone ${(v0*3.6).toFixed(0)} to ${(v1*3.6).toFixed(0)} km/h; D steer ${steer}`);
+	expect(s.target).not.toBeNull(); expect(s.v).toBeLessThan(38); expect(s.v).toBeLessThan(s.target + 1.5);
+	expect(s.shown).toBe(true); expect(s.text).toMatch(/^Corner speed\d+ km\/h$/);
+	expect(v1).toBeLessThanOrEqual(v0 + .05);
+	expect(Math.abs(steer)).toBeLessThan(.01);
 	expect(bad).toEqual([]);
 });

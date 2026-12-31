@@ -26,11 +26,11 @@ test('menu, lights, race with rivals, pause, results', async ({ page }) => {
 	await page.screenshot({ path: 'shots/controls.png' });
 	await noDashes(page);
 	await page.keyboard.press('Enter');
-	await page.waitForFunction(() => window.nest.sim?.lights >= 3, null, { timeout: 60000 });
+	await page.waitForFunction(() => window.nest.sim?.lights >= 3, null, { timeout: 180000 });
 	await page.screenshot({ path: 'shots/lights.png' });
 	const grid = await page.evaluate(() => ({ mode: window.nest.sim.mode, difficulty: window.nest.sim.difficulty, cars: window.nest.sim.cars.length, place: window.nest.sim.player.place }));
 	expect(grid).toEqual({ mode: 'race', difficulty: 'hard', cars: 4, place: 4 });
-	await page.waitForFunction(() => window.nest.sim.state === 'racing', null, { timeout: 60000 });
+	await page.waitForFunction(() => window.nest.sim.state === 'racing', null, { timeout: 180000 });
 	await page.keyboard.down('KeyQ'); await page.waitForTimeout(2500);
 	await page.screenshot({ path: 'shots/raceStart.png' });
 	await page.keyboard.up('KeyQ');
@@ -58,7 +58,9 @@ test('time trial: a ghost after one lap, saved for next time', async ({ page }) 
 	await loaded(page);
 	await page.locator('button[data-mode=trial]').click();
 	await page.locator('button[data-mode=go]').click(); // the controls card, before the first race
-	await page.waitForFunction(() => window.nest.sim?.state === 'racing', null, { timeout: 60000 });
+	// the lights take about 5 s of game time, and the game runs at most 0.1 s of it a picture: with software drawing on
+	// a busy machine a picture can take over a second, so 60 s of real time was sometimes not enough (the one failure)
+	await page.waitForFunction(() => window.nest.sim?.state === 'racing', null, { timeout: 180000 });
 	await page.evaluate(() => window.nest.run(55));
 	const g = await page.evaluate(() => ({ lap: window.nest.sim.player.lap, ghost: window.nest.sim.ghost?.time ?? null, saved: !!localStorage.getItem('nestRally.ghost') }));
 	expect(g.lap).toBeGreaterThanOrEqual(1); expect(g.ghost).toBeGreaterThan(30); expect(g.saved).toBe(true);

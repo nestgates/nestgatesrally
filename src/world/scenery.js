@@ -4,7 +4,7 @@
 import * as T from 'three';
 import * as R from '../../engine/race.js';
 import { ZONES } from '../../engine/track.js';
-import { BARRIER_D, twoFaced, white } from './circuit.js';
+import { twoFaced, white } from './circuit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { sin, cos, abs, PI, floor, min, max } = Math;
@@ -146,7 +146,7 @@ function crowd(spots, rnd) {
 }
 
 export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
-	const { road, land, near, bends } = circuit, L = road.length, group = new T.Group(), rnd = R.random(17), dens = DENSITY[quality] ?? .6;
+	const { road, land, near, bends, barrier: B, grow: G } = circuit, L = road.length, group = new T.Group(), rnd = R.random(17), dens = DENSITY[quality] ?? .6;
 	const ground = (x, z) => land.y(x, z);
 	const insideOfBend = (s, side) => bends.some((b) => side === b.sign && s > b.from - 60 && s < b.to + 20); // keeps the view into the bend open
 	// a spot beside the road, or null when it is too close to any part of the road (other laps of the circuit too)
@@ -155,46 +155,48 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 	const inZone = (s, ...names) => names.some((n) => { const z = zone(n); return s >= z.from && s < z.to; });
 	const loop = (s) => ((s % L) + L) % L;
 
-	// houses and banana plants: the city start, the ends of the hill climb, the lake shore
+	// houses and banana plants: the city start, the ends of the hill climb, the Village, the last bends.
+	// G: how much wider than 14 m the road is, on each side: every distance from the middle grows by it
 	const houseSpots = HOUSES.map(() => []), bananaSpots = [[], []];
-	const town = [[0, 300, 15], [1580, L, 15], [300, 380, 22], [560, 640, 22], [1230, 1290, 20]];
+	const village = zone('Village');
+	const town = [[0, 300, 15], [1580, L, 15], [300, 380, 22], [560, 640, 22], [village.from - 10, village.to + 30, 12]];
 	for (const [from, to, gap] of town) for (let s = from + 6; s < to; s += gap*(.8 + rnd()*.5)) for (const side of [-1, 1]) {
 		if (insideOfBend(s, side) || rnd() < .15) continue;
-		const d = side*(19 + rnd()*9), p = spot(s, d, 16); if (!p) continue;
+		const d = side*(19 + G + rnd()*9), p = spot(s, d, 16 + G); if (!p) continue;
 		const k = floor(rnd()*HOUSES.length); houseSpots[k].push([...p, facing(s, side) + (rnd() - .5)*.2, 1]);
-		for (let b = 0; b < 2 + rnd()*3; b++) { const q = spot(s + (rnd() - .5)*12, d + side*(4 + rnd()*5), 13); if (q) bananaSpots[b % 2].push([...q, rnd()*6, .8 + rnd()*.5]); }
+		for (let b = 0; b < 2 + rnd()*3; b++) { const q = spot(s + (rnd() - .5)*12, d + side*(4 + rnd()*5), 13 + G); if (q) bananaSpots[b % 2].push([...q, rnd()*6, .8 + rnd()*.5]); }
 		// a second row further back
-		if (rnd() < .6) { const q = spot(s + 5, side*(33 + rnd()*12), 28); if (q) houseSpots[(k + 3) % HOUSES.length].push([...q, facing(s, side) + (rnd() - .5)*.5, 1]); }
+		if (rnd() < .6) { const q = spot(s + 5, side*(33 + G + rnd()*12), 28 + G); if (q) houseSpots[(k + 3) % HOUSES.length].push([...q, facing(s, side) + (rnd() - .5)*.5, 1]); }
 	}
 	HOUSES.forEach((h, i) => { if (houseSpots[i].length) group.add(R.copies(houseModel({ seed: i + 3, ...h }), houseSpots[i])); });
 	bananaSpots.forEach((sp, i) => { if (sp.length) group.add(R.copies(bananaModel(i + 1), sp)); });
 
-	// trees: eucalyptus on the hill climb and the eucalyptus run, shade trees in the tea and by the lake
+	// trees: eucalyptus on the hill climb and the eucalyptus run, shade trees in the tea and round the Village
 	const euc = eucalyptusSet();
 	const shade = R.tree({ seed: 7, height: 10, wide: .62, leaves: 0x4c7a2c, bark: 0x4a3b2e, cards: 15 });
 	shade.traverse((o) => { if (o.isMesh && o.material.alphaTest) o.material = R.leaf({ glow: .7 }); }); // less sun through the leaves: no washed out crowns
 	const eucSpots = euc.map(() => []), shadeSpots = [];
-	const forest = [['Hill climb', 9, 14, 70], ['Eucalyptus run', 5, 12.5, 45], ['Tunnel', 12, 18, 60], ['Final bends', 16, 16, 60], ['City start', 30, 30, 70]];
+	const forest = [['Hill climb', 9, 14, 70], ['Eucalyptus run', 5, 12.5, 45], ['Tunnel', 12, 18, 60], ['Final bends', 16, 16, 60], ['City start', 30, 30, 70], ['Village', 24, 42, 80]];
 	for (const [name, every, dMin, dMax] of forest) {
 		const z = zone(name);
 		for (let s = z.from; s < z.to; s += every/dens) for (const side of [-1, 1]) {
 			if (insideOfBend(s, side) && rnd() < .85) continue;
-			const d = side*(dMin + rnd()*rnd()*(dMax - dMin)), p = spot(s + rnd()*every, d, dMin - 1.5); if (!p) continue;
+			const d = side*(dMin + G + rnd()*rnd()*(dMax - dMin)), p = spot(s + rnd()*every, d, dMin + G - 1.5); if (!p) continue;
 			eucSpots[floor(rnd()*euc.length)].push([p[0], p[1] - .2, p[2], rnd()*6, .75 + rnd()*.5]);
 		}
 	}
-	for (const name of ['Tea fields', 'Lake crossing']) {
+	for (const name of ['Tea fields', 'Village']) {
 		const z = zone(name);
 		for (let s = z.from; s < z.to; s += 22/dens) for (const side of [-1, 1]) {
 			if (insideOfBend(s, side)) continue;
-			const p = spot(s + rnd()*10, side*(26 + rnd()*50), 24); if (p && p[1] > .3) shadeSpots.push([p[0], p[1] - .2, p[2], rnd()*6, .8 + rnd()*.5]);
+			const p = spot(s + rnd()*10, side*(26 + G + rnd()*50), 24 + G); if (p) shadeSpots.push([p[0], p[1] - .2, p[2], rnd()*6, .8 + rnd()*.5]);
 		}
 	}
 	// a ring of trees on the far hills, cheap and far away
 	for (let i = 0; i < 160*dens; i++) { const a = rnd()*PI*2, r = 380 + rnd()*260, x = cos(a)*r, z = sin(a)*r; shadeSpots.push([x, circuit.height(x, z) - .5, z, rnd()*6, 1.3 + rnd()*.8]); }
 	// only trees near the road cast shadows: far shadows cost frame time and nobody sees them
 	const cast = (model, spots) => {
-		const near = spots.filter(([x, , z]) => circuit.near(x, z).dist < 34), far = spots.filter((p) => !near.includes(p));
+		const near = spots.filter(([x, , z]) => circuit.near(x, z).dist < 34 + G), far = spots.filter((p) => !near.includes(p));
 		if (near.length) group.add(R.copies(model, near));
 		if (far.length) { const c = R.copies(model, far); c.traverse((o) => { o.castShadow = false; }); group.add(c); }
 	};
@@ -204,20 +206,20 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 	// tea: rows along the road on both sides of the tea fields, following the ground
 	const teaSpots = [], tea = zone('Tea fields');
 	for (let s = tea.from + 4; s < tea.to - 4; s += 6.2) for (const side of [-1, 1]) for (let row = 0; row < 26; row++) {
-		const d = side*(13 + row*2.1); if (insideOfBend(s, side) && row < 4) continue;
-		const p = road.at(s, d), n = near(p.x, p.z); if (n.dist < 12.5) continue;
+		const d = side*(13 + G + row*2.1); if (insideOfBend(s, side) && row < 4) continue;
+		const p = road.at(s, d), n = near(p.x, p.z); if (n.dist < 12.5 + G) continue;
 		teaSpots.push([p.x, ground(p.x, p.z) - .1, p.z, road.heading(s), 1]);
 	}
 	const teaRows = R.copies(teaModel(), teaSpots); teaRows.traverse((o) => { o.castShadow = false; }); group.add(teaRows);
 
-	// stands with a crowd: the start straight on both sides, the hairpin outside, the last bends
+	// stands with a crowd: the start straight on both sides, the hairpin outside, the Village, the last bends
 	const stand = new R.Parts(), standMat = R.matte({ color: 0xffffff, grain: .2 });
 	for (let k = 0; k < 4; k++) stand.color(k % 2 ? 0x9a958c : 0xaaa59c).box(0, .45 + k*.6, k*1.1, 30, .9 + k*1.2, 1.1);
 	const standMesh = stand.done(standMat);
-	const people = [], stands = [[40, 70, 1], [100, 130, -1], [100, 130, 1], [1660, 1690, -1]];
+	const people = [], stands = [[40, 70, 1], [100, 130, -1], [100, 130, 1], [1660, 1690, -1], [village.from + 60, village.from + 90, 1], [village.to - 80, village.to - 50, -1]];
 	const hairpin = bends.find((b) => b.from > 380 && b.from < 430); if (hairpin) stands.push([hairpin.from - 62, hairpin.from - 32, -hairpin.sign]); // on the approach, clear of the billboard
 	for (const [a, b, side] of stands) {
-		const s = (a + b)/2, d = side*(BARRIER_D + 5.5), p = road.at(s, d), g = new T.Group(), y = road.at(s, 0).y;
+		const s = (a + b)/2, d = side*(B + 5.5), p = road.at(s, d), g = new T.Group(), y = road.at(s, 0).y;
 		const m = standMesh.clone(); m.position.set(0, 0, 0); g.add(m);
 		// a printed front: name panels along the stand's face
 		for (let i = 0; i < 7; i++) { const f = new T.Mesh(new T.PlaneGeometry(3.84, .96), new T.MeshStandardMaterial({ map: art.texture(i % 2 ? 'name' : 'site'), roughness: .6 })); f.position.set(-12.6 + i*4.2, .48, -.56); f.rotation.y = PI; g.add(f); }
@@ -230,15 +232,15 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 	}
 	if (people.length) group.add(crowd(people, rnd));
 
-	// flags behind the barriers: on the start straight, round the hairpin, the lake and the last bends
+	// flags behind the barriers: on the start straight, round the hairpin, through the Village and the last bends
 	const flagGeo = new T.PlaneGeometry(.9, 3.6), pole = new T.CylinderGeometry(.05, .06, 6.2).translate(0, 3.1, 0), poleMat = R.matte({ color: 0x2b2b2b }); white(pole);
 	const flagMats = ['flagDark', 'flagLight'].map((n) => new T.MeshStandardMaterial({ map: art.texture(n), roughness: .7 }));
-	const flagRuns = [[20, 290, 24], [380, 460, 20], [990, 1250, 34], [1510, 1745, 22]];
+	const flagRuns = [[20, 290, 24], [380, 460, 20], [village.from + 10, village.to - 10, 26], [1510, 1745, 22]];
 	const flagSpots = [[], []], poleSpots = [];
 	let fi = 0;
 	for (const [a, b, every] of flagRuns) for (let s = a; s < b; s += every) for (const side of [-1, 1]) {
 		if (insideOfBend(s, side)) continue;
-		const d = side*(BARRIER_D + 1.6), p = road.at(s, d), h = road.heading(s);
+		const d = side*(B + 1.6), p = road.at(s, d), h = road.heading(s);
 		// the flag turns toward the cars coming, so they read it as they arrive. Two faces: right on both sides
 		const coming = road.at(loop(s - 35), 0), turn = Math.atan2(coming.x - p.x, coming.z - p.z); void h;
 		poleSpots.push([p.x, p.y, p.z, 0]);
@@ -252,31 +254,34 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 		const c = R.copies(g, sp); c.traverse((o) => { o.castShadow = false; }); group.add(c);
 	});
 
-	// standing banners behind the barriers, between the flags: the barrier panels again, larger and higher
+	// standing banners behind the barriers, between the flags: the barrier panels again, larger and higher. On the wider
+	// road they stand further from the middle, so they are larger again, to read the same from the middle of the road
 	const bannerKinds = ['name', 'emblem', 'site'], bannerSpots = bannerKinds.map(() => []), frameSpots = [];
-	for (const [a, b, every] of [[30, 280, 24], [1515, 1740, 22], [1000, 1240, 40], [300, 620, 46]]) for (let s = a + every/2; s < b; s += every) for (const side of [-1, 1]) {
+	const big = (B + 1.9)/10.9; // as large, seen from the middle, as they were beside the 14 m road
+	for (const [a, b, every] of [[30, 280, 24], [1515, 1740, 22], [village.from + 13, village.to - 10, 26], [300, 620, 46]]) for (let s = a + every/2; s < b; s += every) for (const side of [-1, 1]) {
 		if (insideOfBend(s, side)) continue;
-		const d = side*(BARRIER_D + 1.9), p = road.at(s, d), h = road.heading(s), turn = h + (side > 0 ? PI : 0) + side*.25; // faces the road, a little toward the cars coming
+		const d = side*(B + 1.9), p = road.at(s, d), h = road.heading(s), turn = h + (side > 0 ? PI : 0) + side*.25; // faces the road, a little toward the cars coming
 		frameSpots.push([p.x, p.y, p.z, turn]);
-		bannerSpots[floor(s/every + (side > 0 ? 1 : 0)) % 3].push([p.x, p.y + 1.95, p.z, turn]);
+		bannerSpots[floor(s/every + (side > 0 ? 1 : 0)) % 3].push([p.x, p.y + 1.95*big, p.z, turn]);
 	}
-	const frame = new R.Parts().color(0x2b2b2b).box(-2.35, .75, -.05, .08, 1.5, .08).box(2.35, .75, -.05, .08, 1.5, .08).box(0, 1.95, -.06, 4.9, 1.3, .06).done();
+	const frame = new R.Parts().color(0x2b2b2b).box(-2.35*big, .75*big, -.05, .08, 1.5*big, .08).box(2.35*big, .75*big, -.05, .08, 1.5*big, .08).box(0, 1.95*big, -.06, 4.9*big, 1.3*big, .06).done();
 	group.add(R.copies(frame, frameSpots));
-	bannerKinds.forEach((k, i) => { if (!bannerSpots[i].length) return; const m = new T.Mesh(new T.PlaneGeometry(4.8, 1.2), new T.MeshStandardMaterial({ map: art.texture(k), roughness: .6 })); const c = R.copies(m, bannerSpots[i]); c.traverse((o) => { o.castShadow = false; }); group.add(c); });
+	bannerKinds.forEach((k, i) => { if (!bannerSpots[i].length) return; const m = new T.Mesh(new T.PlaneGeometry(4.8*big, 1.2*big), new T.MeshStandardMaterial({ map: art.texture(k), roughness: .6 })); const c = R.copies(m, bannerSpots[i]); c.traverse((o) => { o.castShadow = false; }); group.add(c); });
 
 	// billboards on the outside of the main bends, turned to the driver coming in
 	const boards = ['boardEmblem', 'boardTagline', 'boardRally'];
 	const boardFor = (i) => boards[i % boards.length];
-	const main = bends.concat([{ from: 660, to: 690, sign: 1, apex: 676 }, { from: 1675, to: 1700, sign: 1, apex: 1688 }]).filter((b, i, a) => a.findIndex((o) => abs(o.from - b.from) < 25) === i);
+	const main = bends.concat([{ from: 660, to: 690, sign: 1, apex: 676 }, { from: 1675, to: 1700, sign: 1, apex: 1688 }, { from: village.from + 120, to: village.from + 140, sign: 1, apex: village.from + 130 }]).filter((b, i, a) => a.findIndex((o) => abs(o.from - b.from) < 25) === i);
 	main.forEach((b, i) => {
 		const side = -b.sign, s = b.from + 6;
-		for (const extra of [0, 20]) {
-			const d = side*(BARRIER_D + 12 + extra*.25), p = spot(s + extra, d, 18); if (!p) continue;
+		for (const extra of [0, 34]) { // 34 m apart: the boards are wider on the wider road, and at 20 m the near one hid the far one
+			const d = side*(B + 12 + extra*.25), p = spot(s + extra, d, 18 + G); if (!p) continue;
 			const target = road.at(loop(s + extra - 70), 0), g = new T.Group();
-			const face = new T.Mesh(new T.PlaneGeometry(12, 4), new T.MeshStandardMaterial({ map: art.texture(boardFor(i + (extra ? 1 : 0))), roughness: .55 }));
-			const backBox = new T.Mesh(white(new T.BoxGeometry(12.3, 4.3, .25).translate(0, 0, -.14)), R.matte({ color: 0x2a2a2a }));
-			face.position.y = backBox.position.y = 5.6; g.add(face, backBox);
-			for (const x of [-4, 4]) g.add(new T.Mesh(white(new T.BoxGeometry(.3, 3.6, .3).translate(x, 1.8, -.2)), R.matte({ color: 0x3a3a3a })));
+			const k = (B + 12)/21; // the further from the middle, the larger, so it reads the same from the middle of the road
+			const face = new T.Mesh(new T.PlaneGeometry(12*k, 4*k), new T.MeshStandardMaterial({ map: art.texture(boardFor(i + (extra ? 1 : 0))), roughness: .55 }));
+			const backBox = new T.Mesh(white(new T.BoxGeometry(12*k + .3, 4*k + .3, .25).translate(0, 0, -.14)), R.matte({ color: 0x2a2a2a }));
+			face.position.y = backBox.position.y = 3.6 + 2*k; g.add(face, backBox);
+			for (const x of [-4*k, 4*k]) g.add(new T.Mesh(white(new T.BoxGeometry(.3, 1.6 + 2*k, .3).translate(x, (1.6 + 2*k)/2, -.2)), R.matte({ color: 0x3a3a3a })));
 			g.position.set(p[0], min(p[1], road.at(s, 0).y + .5), p[2]);
 			g.rotation.y = Math.atan2(target.x - p[0], target.z - p[2]); // the face (local +z) looks at the cars coming
 			g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -289,9 +294,9 @@ export function buildScenery(scene, art, circuit, { quality = 'medium' } = {}) {
 		if (b.radius > 56) continue;
 		const side = -b.sign;
 		for (const [n, back] of [['board150', 150], ['board100', 100], ['board50', 50]]) {
-			const s = loop(b.from - back + 8), p = road.at(s, side*(BARRIER_D + 1.4)), g = new T.Group();
-			const face = new T.Mesh(new T.PlaneGeometry(1.4, 1.82), new T.MeshStandardMaterial({ map: art.texture(n), roughness: .6 }));
-			face.position.y = 2.3; g.add(face, new T.Mesh(white(new T.BoxGeometry(.12, 2.3, .12).translate(0, 1.15, -.1)), R.matte({ color: 0x333333 })));
+			const s = loop(b.from - back + 8), p = road.at(s, side*(B + 1.4)), g = new T.Group();
+			const kb = (B + 1.4)/10.4, face = new T.Mesh(new T.PlaneGeometry(1.4*kb, 1.82*kb), new T.MeshStandardMaterial({ map: art.texture(n), roughness: .6 }));
+			face.position.y = 1.4 + .9*kb; g.add(face, new T.Mesh(white(new T.BoxGeometry(.12, 1.4 + .9*kb, .12).translate(0, (1.4 + .9*kb)/2, -.1)), R.matte({ color: 0x333333 })));
 			const target = road.at(loop(s - 60), side*2);
 			g.position.copy(p); g.rotation.y = Math.atan2(target.x - p.x, target.z - p.z);
 			group.add(g);

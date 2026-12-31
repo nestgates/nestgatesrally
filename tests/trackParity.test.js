@@ -9,7 +9,7 @@ describe('track parity with three.js', () => {
 	const mine = catmullRom(POINTS);
 	it('has the same length, 1752 m', () => {
 		expect(mine.length).toBeCloseTo(curve.getLength(), 6);
-		expect(mine.length).toBeCloseTo(1751.8, 1);
+		expect(mine.length).toBeCloseTo(1751.5, 1);
 	});
 	it('has the same spaced points, within 1 cm', () => {
 		const n = Math.ceil(curve.getLength()/2), P = curve.getSpacedPoints(n);

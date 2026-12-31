@@ -6,6 +6,9 @@ export function createHud(root) {
 	const speed = el('div', 'hudSpeed', box), unit = el('span', 'hudUnit', null, 'km/h');
 	const bar = el('div', 'nitro', box), fill = el('div', 'nitroFill', bar), pend = el('div', 'nitroPending', bar), label = el('div', 'nitroLabel', bar, 'NITRO');
 	for (const k of [1, 2]) el('div', 'nitroTick', bar).style.left = `${k*100/3}%`;
+	// corner speed (A): a small sign with the speed it holds for the coming bend, only while it is in use
+	const corner = el('div', 'cornerSign', box), cornerLabel = el('span', 'cornerLabel', corner, 'Corner speed'), cornerValue = el('span', 'cornerValue', corner);
+	corner.hidden = true; box.prepend(corner); void cornerLabel;
 	const reward = el('div', 'reward', root), hint = el('div', 'hint', root);
 	let rewardT = 0, hintT = 0, hintShown = false;
 	return {
@@ -20,6 +23,9 @@ export function createHud(root) {
 			// the state in words too, not only in colour and glow
 			const word = c.burning ? 'NITRO ON' : c.bar >= .999 ? 'NITRO FULL' : 'NITRO';
 			if (label.textContent !== word) label.textContent = word;
+			const cv = c.cornerV;
+			corner.hidden = cv === null || cv === undefined || cv > 200/3.6; // nothing to slow for: no sign
+			if (!corner.hidden) { const t = `${Math.round(cv*3.6/5)*5} km/h`; if (cornerValue.textContent !== t) cornerValue.textContent = t; }
 			if ((rewardT -= dt) <= 0) reward.classList.remove('show');
 			if ((hintT -= dt) <= 0) hint.classList.remove('show');
 		},

@@ -2,8 +2,8 @@
 // Pure numbers, no three.js. d is metres right of the middle, as everywhere else.
 const { abs, sqrt, min, max, round, hypot, cos, sin } = Math;
 
-// road: from trackModel. margin: how far from the middle the line may go (the car's middle, not its side)
-export function racingLine(road, P, { margin = 6.2, passes = [[16, 600], [8, 600], [4, 800], [2, 800]] } = {}) {
+// road: from trackModel. margin: how far from the middle the line may go (the car's middle, not its side): 0.8 m inside the edge
+export function racingLine(road, P, { margin = road.width/2 - .8, passes = [[16, 600], [8, 600], [4, 800], [2, 800]] } = {}) {
 	const L = road.length, n = round(L/2), step = L/n;
 	const wrap = (i) => ((i % n) + n) % n;
 	const cx = new Float64Array(n), cz = new Float64Array(n), nx = new Float64Array(n), nz = new Float64Array(n);

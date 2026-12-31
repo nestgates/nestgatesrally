@@ -16,7 +16,6 @@ export const SPEC = {
 	coastB: [.0006, 0, .002, .0001, 'Air drag when coasting', 'Engine'],
 	hill: [.6, 0, 1, .05, 'How much hills slow or push', 'Engine'],
 	grassDrag: [.47, 0, 1.5, .01, 'Grass drag', 'Engine'],
-	waterDrag: [.048, 0, .3, .002, 'Water drag', 'Engine'],
 	// drift
 	driftMin: [60, 30, 90, 1, 'Drift starts above, km/h', 'Drift'],
 	driftMinDirt: [45, 20, 80, 1, 'Drift starts on dirt above, km/h', 'Drift'],
@@ -30,7 +29,10 @@ export const SPEC = {
 	angleNeutral: [25, 10, 40, 1, 'Drift angle, neutral', 'Drift'],
 	angleIn: [40, 20, 48, 1, 'Drift angle, full in', 'Drift'],
 	angleCap: [50, 30, 55, 1, 'Drift angle cap', 'Drift'],
-	kBeta: [6, 2, 15, .5, 'How fast the nose swings', 'Drift'],
+	kBeta: [4, 2, 15, .5, 'How fast the nose swings', 'Drift'],
+	// the angle grows while the drift key is held and stays where it is when let go, until the player straightens up
+	shareStart: [.3, .1, 1, .01, 'Drift angle share at the start of a drift', 'Drift'],
+	shareTime: [.6, 0, 2, .05, 'Drift key held for full angle, s', 'Drift'],
 	driftCost: [.08, 0, .3, .005, 'Drift speed cost', 'Drift'],
 	exitTime: [.3, .1, .8, .01, 'Catch time, s', 'Drift'],
 	exitNose: [.7, .3, 1, .01, 'Catch: share taken by the nose', 'Drift'],
@@ -49,6 +51,10 @@ export const SPEC = {
 	kickWindow: [.5, .1, 1.5, .05, 'Fire within, s, of a good drift', 'Nitro'],
 	nearMiss: [.03, 0, .1, .005, 'Barrier near miss bonus', 'Nitro'],
 	// help
+	// corner speed (keyboard A, gamepad left bumper, automatic on touch): slows to a safe speed for the coming bend
+	cornerGrip: [.7, .4, 1, .01, 'Corner speed plans with this share of the grip', 'Help'],
+	cornerLook: [160, 40, 300, 10, 'Corner speed looks ahead, m', 'Help'],
+	cornerBrake: [14, 3, 20, .5, 'Corner speed plans its braking, m/s²', 'Help'],
 	assist: [1, 0, 1, 1, 'Steering help, 1 on 0 off', 'Help'],
 	assistRate: [.35, 0, 1, .01, 'Steering help strength', 'Help'],
 	scrape: [2, 0, 8, .1, 'Scraping a barrier, m/s²', 'Help'],

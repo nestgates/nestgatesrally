@@ -1,11 +1,11 @@
 // Touch: steering on the left, large nitro and drift buttons on the right, plus brake. Throttle is automatic while
-// touch is in use. Every target is at least 56 px. In portrait the player is asked to turn the phone.
+// touch is in use, and so is corner speed unless it is switched off in Settings. Every target is at least 56 px. In portrait the player is asked to turn the phone.
 const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; parent?.append(e); return e; };
 
 export const touchFirst = () => matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 
 // onChange(timeMs, values) like the keyboard; onPause() and onReset() for the two small buttons
-export function touchControls(root, onChange, { onPause } = {}) {
+export function touchControls(root, onChange, { onPause, corner = () => true } = {}) {
 	const layer = el('div', 'touch', root); layer.hidden = true;
 	const left = el('div', 'touchSide touchLeft', layer), right = el('div', 'touchSide touchRight', layer);
 	const pads = {
@@ -18,7 +18,7 @@ export function touchControls(root, onChange, { onPause } = {}) {
 	const held = new Set(), pointers = new Map(); // pointer id: the pad it is on
 	const values = () => {
 		const h = (k) => held.has(k);
-		return { throttle: h('brake') ? 0 : 1, brake: h('brake') ? 1 : 0, slide: false, steer: (h('right') ? 1 : 0) - (h('left') ? 1 : 0), analog: false, drift: h('drift'), nitro: h('nitro'), reset: h('reset'), source: 'touch' };
+		return { throttle: h('brake') ? 0 : 1, brake: h('brake') ? 1 : 0, slide: false, steer: (h('right') ? 1 : 0) - (h('left') ? 1 : 0), analog: false, drift: h('drift'), nitro: h('nitro'), reset: h('reset'), corner: corner(), source: 'touch' };
 	};
 	const send = (t) => onChange(t, values());
 	const press = (name, e) => { e.preventDefault(); pointers.set(e.pointerId, name); held.add(name); e.currentTarget.classList.add('down'); send(e.timeStamp); };

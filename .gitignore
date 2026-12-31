@@ -4,3 +4,5 @@ tests/output/
 playwright-report/
 shots/
 .vite/
+# the owner's original songs: the game uses the copies in public/music (kept in git), so these are not stored twice
+/music/

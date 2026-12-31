@@ -11,7 +11,8 @@ test('dist: menu to results on every difficulty and in time trial', async ({ pag
 	const bad = [];
 	page.on('console', (m) => { const t = m.text(); if ((m.type() === 'error' || (m.type() === 'warning' && /shader|webgl|gl_|program|THREE/i.test(t))) && !HEADLESS_NOTE.test(t)) bad.push(`${m.type()}: ${t}`); });
 	page.on('pageerror', (e) => bad.push(`page error: ${e.message}`));
-	page.on('requestfailed', (r) => bad.push(`request failed: ${r.url()}`));
+	// a song cut off by the next one (a new race, the menu, a reload) is cancelled by the browser: that is not a fault
+	page.on('requestfailed', (r) => { const why = r.failure()?.errorText ?? ''; if (/\.m4a$/.test(r.url()) && why === 'net::ERR_ABORTED') return; bad.push(`request failed: ${r.url()} (${why})`); });
 	await page.goto('/?q=low');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 300000 });
 	expect(await page.evaluate(() => document.querySelector('script[type=module]').src)).toMatch(/assets\/index_[0-9a-f]+\.js/); // the built bundle, not the sources

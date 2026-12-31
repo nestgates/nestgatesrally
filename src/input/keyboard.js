@@ -1,15 +1,16 @@
 // Keys, timestamped, so the driving sees each press at the step it happened. Physical positions (event.code), so the
-// layout of the keyboard does not matter. S does not brake by itself: the driving decides whether it drifts or brakes
+// layout of the keyboard does not matter. S does not brake by itself: the driving decides whether it drifts or brakes.
+// Only the arrows steer. A holds corner speed
 export const MAP = {
 	KeyQ: 'up', ArrowUp: 'up', KeyW: 'nitro', KeyN: 'nitro', KeyS: 'slide', ArrowDown: 'slide',
-	ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'drift', KeyR: 'reset',
+	ArrowLeft: 'left', ArrowRight: 'right', KeyA: 'corner', Space: 'drift', KeyR: 'reset',
 };
 
 export const valuesOf = (down) => {
 	const has = (a) => [...down].some((k) => MAP[k] === a);
 	return {
 		throttle: has('up') ? 1 : 0, brake: 0, slide: has('slide'), steer: (has('right') ? 1 : 0) - (has('left') ? 1 : 0),
-		analog: false, drift: has('drift'), nitro: has('nitro'), reset: has('reset'), source: 'keys',
+		analog: false, drift: has('drift'), nitro: has('nitro'), reset: has('reset'), corner: has('corner'), source: 'keys',
 	};
 };
 

@@ -1,6 +1,6 @@
 # NEST Gates Rally
 
-An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), through a Rwandan landscape: city start, hill climb, red dirt tea fields, a lake crossing, a eucalyptus run, a tunnel and the final bends. Drift to earn nitro, burn it to pass. Three rivals on Easy, Normal or Hard, or a time trial against your own ghost.
+An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), through a Rwandan landscape: city start, hill climb, red dirt tea fields, a roadside village, a eucalyptus run, a tunnel and the final bends, on a 24 m road with four lanes. Drift to earn nitro, burn it to pass. Three rivals on Easy, Normal or Hard, or a time trial against your own ghost.
 
 ## Play
 
@@ -15,31 +15,40 @@ An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), thro
 |---|---|
 | Accelerate | Q, or up |
 | Nitro | W, or N |
-| Brake, or drift while steering with Q or W held | S, or down |
-| Steer | left and right arrows, or A and D |
+| Brake, or drift while steering with Q or W held (hold longer for a bigger drift) | S, or down |
+| Steer | left and right arrows |
+| Corner speed: hold, and the car slows to a safe speed for the next bend | A |
 | Drift | Space |
 | Back on the road | R |
 | Camera: chase, close behind, bonnet | C |
 | Pause | Escape |
 | Tuning sliders, debug panel | T, F2 |
 
-Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, X back on the road, Y changes the camera, Start pauses.
+Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, left bumper holds corner speed, X back on the road, Y changes the camera, Start pauses.
 
-Touch (phones and tablets, held sideways): steer on the left; brake, drift and nitro on the right; the car accelerates by itself.
+Touch (phones and tablets, held sideways): steer on the left; brake, drift and nitro on the right; the car accelerates by itself and slows for bends by itself (Touch corner speed in Settings).
+
+A drift starts small and grows while S or Space is held (a tap about 17 degrees, a long hold about 40); released, it keeps its angle until you straighten up. Bigger slides earn more nitro.
 
 The controls are shown once before the first race, and again under Controls on the title.
 
 ## Settings
 
-Master, Engine and Effects volume; quality Low, Medium or High (the game restarts with the new level); reduced motion (no camera shake, speed blur or streaks); steering help; clearing best times (hold the button). On the very first start the game measures a few seconds of frames and picks Low if Medium is too slow on that computer.
+Master, Engine, Effects and Music volume; quality Low, Medium or High (the game restarts with the new level); reduced motion (no camera shake, speed blur or streaks); steering help; touch corner speed; clearing best times (hold the button). On the very first start the game measures a few seconds of frames and picks Low if Medium is too slow on that computer.
 
-All sound is made in code with Web Audio: engine, tyres by surface, wind, nitro, barrier scraping, impacts and the countdown. There is no music.
+The sound effects are made in code with Web Audio: engine, tyres by surface, wind, nitro, barrier scraping, impacts and the countdown. The music is the owner's seven songs (`public/music`, copied from `music/` with plain file names): UMUDIHO on the title, the other six shuffled in races, the next one when a song ends, never the same twice in a row, lower when paused. A song loads only when it starts. The engine and effects start quieter (0.5 and 0.55) so the music carries the game; Master, Engine, Effects and Music each have a slider. Browsers that cannot play AAC in m4a (some Linux builds) play no music and work as before. `npm run serve` (and the two .bat files) send songs in parts, as browsers ask for them.
+
+## On a website
+
+The built game in `dist` uses relative addresses only, so the whole folder can be copied into any folder of any web host and opened from there. The page has a title, a description, an icon and a 1200 by 630 share picture (`share.png`).
 
 ## Checks
 
 * `npm test`: driving and race rules (Vitest).
 * `npm run check`: tests, file names, build, browser checks with screenshots in `shots/` (Playwright, software drawing), then whole races in the built game from `dist`.
 * `npm run dist`: only the built game check (run `npm run build` first).
+* `?width=28` (or 14, 24) in the address: another road width to compare; everything beside the road follows it.
+* `VSYNC=1 npx playwright test -c playwright.perf.config.js hitch`: every frame of a whole Normal race at 60 Hz, the worst ones listed with where they happened, in `shots/hitch.json`.
 * `npx playwright test -c playwright.perf.config.js frames`: real frame time on this computer's graphics chip, in a browser window. Results in `shots/perf.json`.
 * `npx playwright test -c playwright.perf.config.js soak`: 20 minutes of races back to back on the graphics chip; memory and frame time every 30 s in `shots/soak.json`. `SOAK_MIN` sets the minutes.
 * In the game: T opens the tuning sliders, F2 the debug panel. Both are hidden by default.
@@ -48,5 +57,7 @@ All sound is made in code with Web Audio: engine, tyres by surface, wind, nitro,
 
 * `engine/race.js` and `engine/car.js` come from the skills Racing Game Graphics and 3D Car Builder. Author: AugmentClaude Team. License: MIT. Source: augmentclaude.com. They are imported, not rewritten.
 * three.js 0.186.1 (MIT).
-* NEST Gates logos belong to NEST Gates. The copies in `public/logos` are trimmed from the originals in `brand/` by `scripts/trimLogos.js`.
+* Montserrat (variable, Latin), by the Montserrat Project Authors, SIL Open Font License 1.1: `public/fonts/montserrat.woff2` with its licence in `public/fonts/OFL.txt`.
+* NEST Gates logos belong to NEST Gates. The copies in `public/logos` are trimmed from the originals in `brand/` by `scripts/trimLogos.js`, and the two icons are made no larger than 1.25 times the largest size the game draws them, which keeps them sharp and the download small.
+* Music: UMUDIHO, Rally Till The Finish, Rally Till The Finish II, Hard Roads, Rally with my Side, Wheels In Hills and Wheels In Hills II, supplied by the owner (author and licence to be added).
 * Built by NEST Gates, https://nestgates.site

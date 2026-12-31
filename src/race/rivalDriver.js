@@ -7,7 +7,7 @@ const { abs, sin, atan2, min, max, hypot, sign } = Math;
 
 // skill: share of the grip used for speed. drift: 0 never, 1 every bend that suits it. nitro: 0 never, 1 eagerly.
 // errors: how often and how badly it misjudges. side: preferred lane offset, metres
-export function createRival(world, line, profile, P, { skill = .9, drift = .5, nitro = .5, errors = .3, seed = 1, margin = 6.4 } = {}) {
+export function createRival(world, line, profile, P, { skill = .9, drift = .5, nitro = .5, errors = .3, seed = 1, margin = world.surf.roadHalf - .6 } = {}) {
 	const { road } = world, rnd = random(seed);
 	const st = { lane: 0, laneWant: 0, mistakeT: 0, mistake: 1, nextMistake: 8 + rnd()*10, driftZone: false, catchUp: 1 };
 	const profileAt = (s) => profile.at(s);
@@ -57,7 +57,7 @@ export function createRival(world, line, profile, P, { skill = .9, drift = .5, n
 		if (c.drifting) {
 			const f = c.side*kappa*v*v/P.aLat, fN = P.fNeutral, su = f >= fN ? (f - fN)/(P.fIn - fN) : (f - fN)/(fN - P.fCounter);
 			const outward = sign(c.d)*sin(wrapAngle(c.thM - road.heading(c.s))) > 0;
-			if ((su < -.95 && c.driftTime > .5) || (abs(c.d) > 5.6 && outward)) { input.steer = 0; input.drift = false; } // straighten up before the barrier
+			if ((su < -.95 && c.driftTime > .5) || (abs(c.d) > margin - .8 && outward)) { input.steer = 0; input.drift = false; } // straighten up before the barrier
 			else { input.steer = c.side*clamp(su, -1, 1); if (abs(input.steer) < .2) input.steer = c.side*.2; input.drift = true; }
 		} else {
 			const w = kappa*v, lim = min(v/P.rMin, P.aLat/v);
