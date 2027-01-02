@@ -8,7 +8,7 @@ It is a showpiece for NEST Gates, a digital team in Kigali. A visitor should thi
 
 **Version 1 contains:** 1 circuit, 1 player car, 3 rivals, 3 laps, a time trial mode, keyboard, gamepad and touch controls, sound, 3 quality levels.
 
-**Not in version 1:** online play, accounts, more circuits, a car shop, damage models, a map of real Kigali streets. Do not add these.
+**Not in version 1:** online play, accounts, more circuits, a car shop, damage models, a map of real Kigali streets. Do not add these. (Online play, accounts and upgrades were asked for after version 1: see section 13.)
 
 **What success means**
 
@@ -74,7 +74,7 @@ Treat the car as one body with two directions: where the nose points and where t
 * **Perfect start:** press throttle just as the lights go out for a short free boost.
 * **Drift release:** firing nitro within half a second of leaving a good drift gives an extra kick. This is the skill move, so teach it with one short hint in the first race.
 * Nitro must feel huge: flames from both exhausts, heat haze, wider view, camera pulled back, speed blur, a deep whoosh and stronger engine sound. All of it eases in and out.
-* No nitro pickups on the road in version 1. Skill earns it.
+* No nitro pickups on the road in version 1. Skill earns it. (Races with weapons have them: see section 13.)
 
 ### Targets the tests must check
 
@@ -260,3 +260,23 @@ Test on real devices with me, fix, build, write a short README with credits. **P
 * Measure frame time and say on which machine. Headless Chrome proves that it draws, not that it is fast.
 * Search visible text for dash characters.
 * End with a short report: what works, what is weak, what was not tested, what I should try by hand.
+
+## 13. Version 2: cars, weapons, online, accounts
+
+Asked for by the owner after version 1. Built one phase at a time, each with its own approval.
+
+### Phase 7: choose a car, weapons
+* Six cars, all free: Hatch, GT, Muscle, City, SUV, Pickup. They differ by a few percent and no car is simply the best: best laps stay within 0.6 s of the Hatch. The Hatch drives exactly as approved.
+* Weapons can be switched off. Off, a race is exactly the version 1 race. Time trial never has them. Races with weapons keep their own best laps.
+* Missile: locks the nearest car ahead after half a second, follows it, and hits unless the driver breaks the lock in the last second with a drift or a swerve the other way. Too early or too late does not count. Fired from close by it still takes 1.3 s, so there is always time.
+* Mine: shoots straight ahead, no lock, then lies on the road for 40 s.
+* Nitro pickup: a quarter of the bar. Drifting still earns more.
+* A hit costs about 2 s and never turns the car round. After a hit nothing can hit that car for 3 s.
+
+### Phase 8: online races
+* A player creates a portal with a code and waits. Others type the code and join. The host starts the race, chooses the number of laps, and whether computer rivals drive too.
+* Typing the code while a race is running puts you on a waiting list until that race is over.
+
+### Phase 9: accounts, points, upgrades
+* An account has a name and an email address. Points belong to the account, so they follow the player to any device.
+* Points improve the car. Every car stays free.

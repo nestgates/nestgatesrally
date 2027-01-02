@@ -93,7 +93,14 @@ Read this first whenever work resumes. The owner approved Phases 2 to 6 in advan
 
 * Checks at the end of this round: unit tests 12 files, 143 passed. Browser suite 28 tests: 11 passed, then the dev server was shut down from outside at about 20:02 (connection refused from test 12 on); the 17 that hit it passed on a rerun. Built game check passed. Soak, 20 minutes, Medium, 60 Hz, Intel 0x7D67, without a window (HEADLESS=1, after two windowed runs were cut short by the window closing or being covered, and one by a rebuild of dist that reloaded the page): 9 races, frame time 16.67 to 16.70 ms throughout, geometries 330, textures 53, shader programs 77, page elements 330, all flat. Memory read 73.1 MB at every sample: without a window Chrome only reports it in coarse steps, so that number proves little; the windowed run before it read 48 to 88 MB with no upward trend over its first 6 minutes.
 
+* Phase 7, cars and weapons. Rules in src/race/items.js, pure numbers like the rest of the race, so whole armed races run in tests and later on a server. Cars in src/driving/cars.js: each is a few multipliers over the live tuning, and the Hatch is the tuning itself. Drawing in src/world/itemLook.js, display in src/ui/itemHud.js. No engine file changed, no dependency added.
+* Best laps, clean, and with drift and nitro: Hatch 34.69, 33.87 s; GT 34.51, 33.68; Muscle 34.73, 33.56; City 34.37, 33.57; SUV 34.55, 33.79; Pickup 34.74, 33.92.
+* The dodge is a rule, not geometry: by geometry every bend shook off half the missiles. Share of missiles that hit on the circuit: clean car doing nothing 0.87, rough driver 0.71, drift on the warning 0.00, swerve against the bend 0.09. Turning further into the bend you are already in does not count, and the texts say swerve the other way.
+* Found while checking: a missile fired from 20 m arrived in about 0.4 s and could not be dodged by anyone. Every missile now takes at least 1.3 s. Rivals also escaped by luck when moving over for a pickup; now only a dodge they mean to make counts (chance: Easy 10, Normal 20, Hard 35 percent).
+* 20 armed races each, rough driver who never dodges on purpose: Easy 20 wins, Normal 9, Hard 0 (without weapons 18, 7, 0). Dodging on the warning: 20, 12, 0.
+
 ## Known problems
+* Weapons do not help a rough driver on Hard: still always 4th.
 * Medium on the 24 m road averages 14.0 to 15.1 ms at the five metres (cap off), close to the 16.7 ms of one 60 Hz frame: at 60 Hz about 1 percent of frames still miss, and two 50 ms frames remain in a race.
 * The rough driver holding A laps 45.3 s, about 1 s slower than the 44.2 s the owner measured. Holding A saves him the barrier hits but almost no time (45.7 s without).
 * Hard is out of reach for a rough driver: 0 wins in 20 races, always 4th.

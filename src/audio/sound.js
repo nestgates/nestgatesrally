@@ -84,6 +84,22 @@ export function createSound({ volumes = { master: .8, engine: .5, effects: .55, 
 		o.start(t); o.stop(t + .6); s.start(t, Math.random()); s.stop(t + .4);
 	}
 
+	// weapons: a rush of air for a launch. level follows how near it is
+	function rushOf(level, from, to, seconds) {
+		if (!ctx) return;
+		const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+		s.buffer = n.noise; f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + seconds);
+		g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + .03); g.gain.setTargetAtTime(0, t + seconds*.4, seconds*.25);
+		s.connect(f); f.connect(g); g.connect(n.fxBus); s.start(t, Math.random()); s.stop(t + seconds*2);
+	}
+	let warnT = 0;
+	const arms = {
+		pickup: () => { beep(660, .07, .16); setTimeout(() => beep(990, .1, .16), 70); },
+		locked: () => beep(1240, .05, .12), empty: () => beep(190, .09, .16),
+		launch: (near = 1) => rushOf(.7*near, 500, 2400, .6), mine: (near = 1) => { rushOf(.4*near, 900, 300, .25); },
+		boom: (near = 1) => { thud(1.5*near); rushOf(.9*near, 700, 90, .7); }, dodged: () => { beep(780, .08, .16); setTimeout(() => beep(1170, .14, .16), 80); },
+	};
+
 	let hushed = false, wasContact = false, wasLights = 0, wasState = '', shift = 0, gearWas = 1;
 	return {
 		get started() { return !!ctx && ctx.state === 'running'; },
@@ -138,6 +154,10 @@ export function createSound({ volumes = { master: .8, engine: .5, effects: .55, 
 				wasLights = sim.state === 'countdown' ? sim.lights : 0; wasState = sim.state;
 			}
 		},
+		// weapons: pickup, locked, empty, launch, mine, boom, dodged. near: 0 to 1
+		arms(what, near = 1) { aim[what] = (aim[what] ?? 0) + 1; if (near > .03) arms[what]?.(min(1, near)); },
+		// a missile on its way to the player: beeps that come faster as it nears, higher when it is time to dodge
+		warn(missile, dt) { if (!missile || missile.lost) { warnT = 0; return; } if ((warnT -= dt) <= 0) { beep(missile.open ? 1560 : 1040, .05, .2); warnT = missile.open ? .1 : .3; } },
 		// what each part is doing now, for the checks
 		levels() { return n ? { ...aim, state: ctx.state, music: { song: music.song, mode: music.mode, playing: music.playing, time: music.time, level: music.level, available: music.available } } : null; },
 	};

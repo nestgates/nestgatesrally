@@ -6,6 +6,7 @@ import { START_METRE } from '../driving/world.js';
 import { racingLine, speedProfile } from './racingLine.js';
 import { createRival } from './rivalDriver.js';
 import { random } from './random.js';
+import { createItems } from './items.js';
 
 const { abs, min, max, hypot, cos, sin, atan2, sign, floor } = Math;
 const KMH = 1/3.6;
@@ -35,8 +36,10 @@ function linesFor(world, P) {
 }
 
 // options: { mode: 'race' | 'trial', difficulty, laps, seed, playerDriver (for tests), ghost: best lap samples }
+// weapons: pickups, missiles and mines (race/items.js). playerP: the player's own tuning, for the car they chose;
+// playerKeep: added to the share of speed that car keeps when it is hit
 // freeAt: free driving from that metre, no lights and no end (screenshots, ?s= and ?auto)
-export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', laps = 3, seed = 1, playerDriver = null, ghost = null, playerName = 'You', freeAt = null } = {}) {
+export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', laps = 3, seed = 1, playerDriver = null, ghost = null, playerName = 'You', freeAt = null, weapons = false, playerP = P, playerKeep = 0 } = {}) {
 	const { road } = world, L = road.length, rnd = random(seed), D = DIFFICULTY[difficulty] ?? DIFFICULTY.normal;
 	const { line, profile } = linesFor(world, P);
 	// the grid: two by two behind the line, the player at the back on the right
@@ -54,7 +57,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		car.driver = createRival(world, line, profile, P, { skill: D.skill[i], drift: D.drift[i], nitro: D.nitro[i], errors: D.errors[i], seed: seed*31 + i*7 + 1 });
 		car.react = D.react[0] + rnd()*(D.react[1] - D.react[0]);
 	});
-	const player = add({ name: playerName, number: 1, player: true, driver: playerDriver }, freeAt !== null ? [freeAt, 0] : mode === 'race' ? slots[3] : [START_METRE - 8, 0]);
+	const player = add({ name: playerName, number: 1, player: true, human: true, P: playerP, keep: playerKeep, driver: playerDriver }, freeAt !== null ? [freeAt, 0] : mode === 'race' ? slots[3] : [START_METRE - 8, 0]);
 	if (freeAt !== null) { player.c.v = 40/3.6; laps = 1e9; }
 	const sim = {
 		mode, difficulty, laps, cars, player, line, profile, events: [], t: 0, raceT: 0,
@@ -62,6 +65,8 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		ghost, ghostSamples: [], record: [], recordNext: 0, catchUp: D.catchUp && mode === 'race',
 	};
 	const emit = (type, car, more) => sim.events.push({ type, car, ...more });
+	const items = weapons ? createItems(world, cars, emit, { seed, difficulty, line, P }) : null;
+	sim.items = items;
 	[...cars].sort((p, q) => q.dist - p.dist).forEach((car, i) => { car.place = i + 1; }); // grid order until the lights go out
 
 	// progress round the lap, unwrapped: it goes down when driving backwards
@@ -157,7 +162,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 			else {
 				car.driver ??= createRival(world, line, profile, P, { skill: .86, drift: .4, nitro: .3, errors: 0, seed: 99 }); // the player's car after the finish
 				const others = cars.filter((o) => o !== car).map((o) => o.c);
-				input = sim.raceT < car.react && !car.player ? { analog: true } : car.driver(c, { dt, others, catchUp: catchUpFor(car) });
+				input = sim.raceT < car.react && !car.player ? { analog: true } : car.driver(c, { dt, others, catchUp: catchUpFor(car), bias: items ? items.bias(car, dt) : 0 });
 			}
 			// the start: pressed in time is a perfect start, held too early spins the wheels. Free driving has no start
 			if ((input.throttle ?? 0) > .5 && car.pressedAt === null) {
@@ -165,7 +170,8 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 				if (mode !== 'free' && freeAt === null && !car.heldEarly && car.pressedAt < PERFECT) { c.kickT = 1; emit('perfectStart', car); }
 			}
 			if (car.slowT > 0) { car.slowT -= dt; input = { ...input, throttle: (input.throttle ?? 0)*.35 }; }
-			stepCar(c, input, dt, P, world);
+			if (items) input = items.control(car, input, dt, !car.player);
+			stepCar(c, input, dt, car.P ?? P, world);
 			for (const e of c.events) emit(e.type, car, e);
 			c.events.length = 0;
 			advance(car, sWas);
@@ -178,6 +184,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 			if (car.dist > car.lastProgress + 2) { car.lastProgress = car.dist; car.stuckT = 0; } else car.stuckT += dt;
 		}
 		collide();
+		if (items) items.step(dt);
 		// slipstream and near misses between cars
 		for (const A of cars) {
 			const a = A.c; let behind = false;

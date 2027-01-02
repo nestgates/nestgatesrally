@@ -10,11 +10,13 @@ import { wrapAngle } from './driving/trackModel.js';
 import { createShow, updateShow } from './driving/show.js';
 import { createRaceSim, prepareRace, RIVALS } from './race/raceSim.js';
 import { createRival } from './race/rivalDriver.js';
+import { CARS, carById, carTuning } from './driving/cars.js';
 import { ZONES } from '../engine/track.js';
 import { buildCircuit, SKY } from './world/circuit.js';
 import { buildScenery } from './world/scenery.js';
 import { loadLogos, brandArt } from './world/brandArt.js';
 import { createEffects } from './world/effects.js';
+import { createItemLook } from './world/itemLook.js';
 import { buildPlayerCar, circuitReflections } from './world/playerCar.js';
 import { buildRivalCar, buildGhost } from './world/rivalCars.js';
 import { chaseCamera, CAMERAS, CAMERA_NAMES } from './world/chaseCamera.js';
@@ -22,6 +24,7 @@ import { keyboard } from './input/keyboard.js';
 import { gamepad } from './input/gamepad.js';
 import { createHud } from './ui/hud.js';
 import { createRaceHud, ordinal, clock } from './ui/raceHud.js';
+import { createItemHud } from './ui/itemHud.js';
 import { createScreens } from './ui/screens.js';
 import { createDebugPanel } from './ui/debugPanel.js';
 import { createSliders, loadTuning } from './ui/sliders.js';
@@ -86,13 +89,14 @@ const circuit = buildCircuit(scene, art, world, { quality });
 await progress(.55, 'Planting tea, trees and the town');
 const scenery = buildScenery(scene, art, circuit, { quality });
 await progress(.75, 'Building the cars');
-const playerLook = buildPlayerCar(race, { logos, detail: Q.player }); // first: the player is the hero
+let carId = carById(query.get('car') ?? store.get('car')).id;
+const playerLook = buildPlayerCar(race, { logos, detail: Q.player, id: carId }); // first: the player is the hero
 await progress(.86, 'Building the rivals');
 const rivalLooks = RIVALS.map((r) => buildRivalCar(race, r, { logos, detail: Q.rival }));
-const ghostLook = buildGhost(scene, playerLook.car);
+let ghostLook = buildGhost(scene, playerLook.body);
 // the paint reflects the circuit: one still picture all round a place on the eucalyptus run, taken now
 const reflectFrom = world.road.at(1330, 0);
-circuitReflections(renderer, scene, [playerLook.car, ...rivalLooks.map((l) => l.car)], [reflectFrom[0], reflectFrom[1] + 1.2, reflectFrom[2]]);
+playerLook.env = circuitReflections(renderer, scene, [playerLook.car, ...rivalLooks.map((l) => l.car)], [reflectFrom[0], reflectFrom[1] + 1.2, reflectFrom[2]]);
 await progress(.95, 'Warming up');
 // reduced motion: no camera shake, no streaks, no blur
 const motionSetting = () => store.get('reduced') ?? 'auto';
@@ -101,12 +105,13 @@ let reduced = wantsReduced();
 if (reduced) R.on.blur.value = 0;
 const fx = createEffects(scene, race, world.road, { reduced, smoke: full, barrier: world.surf.barrier });
 const applyReduced = () => { reduced = wantsReduced(); fx.reduced = reduced; R.on.blur.value = full && !reduced ? 1 : 0; };
+const itemLook = createItemLook(scene, fx);
 fx.setScale(innerHeight); addEventListener('resize', () => fx.setScale(innerHeight));
 const rush = document.createElement('div'); rush.className = 'rush'; ui.prepend(rush); // the nitro speed streaks round the edges
 for (const l of rivalLooks) l.car.visible = false;
 
 // the screens and displays
-const hud = createHud(ui), raceHud = createRaceHud(ui, world.road);
+const hud = createHud(ui), raceHud = createRaceHud(ui, world.road), itemHud = createItemHud(ui);
 // touch sits under the menus
 // touch: corner speed is automatic unless it is switched off in Settings
 const touchCorner = () => (store.get('touchCorner') ?? 1) === 1;
@@ -123,7 +128,9 @@ raceHud.show(false);
 let sim = null, looks = [], paused = false, doneAt = null, frameSnap = true, freshBest = false, choice = { mode: 'race', difficulty: 'normal' };
 const FIELDS = ['x', 'y', 'z', 'thN', 'thM', 'v'];
 const pick = (q) => Object.fromEntries(FIELDS.map((k) => [k, q[k]]));
-const bestKey = (s) => s.mode === 'race' ? s.difficulty : 'trial';
+// with weapons on, pickups and hits change lap times, so those races keep their own best laps
+const bestKey = (s) => s.mode === 'race' ? s.difficulty + (s.items ? 'Weapons' : '') : 'trial';
+let weapons = store.get('weapons') ?? true;
 const autoDriver = () => createRival(world, sim.line, sim.profile, P, { skill: .95, drift: .8, nitro: .9, errors: 0, seed: 3 });
 const stopAuto = () => { if (auto && sim) { auto = false; sim.player.driver = null; } };
 
@@ -134,7 +141,7 @@ function begin(mode, difficulty) {
 }
 function start(mode = choice.mode, difficulty = choice.difficulty) {
 	if (mode !== 'free') choice = { mode, difficulty };
-	sim = createRaceSim(world, P, { mode, difficulty, seed: (Date.now() % 100000) + 1, ghost: mode === 'trial' ? store.get('ghost') : null, freeAt: mode === 'free' ? freeAt : null });
+	sim = createRaceSim(world, P, { mode, difficulty, seed: (Date.now() % 100000) + 1, ghost: mode === 'trial' ? store.get('ghost') : null, freeAt: mode === 'free' ? freeAt : null, weapons: mode === 'race' ? weapons : mode === 'free' && query.has('weapons'), playerP: carTuning(P, carId), playerKeep: carById(carId).keep ?? 0 });
 	if (auto) sim.player.driver = autoDriver();
 	looks = sim.cars.map((car) => {
 		const look = car.player ? playerLook : rivalLooks[RIVALS.findIndex((r) => r.number === car.number)];
@@ -142,14 +149,15 @@ function start(mode = choice.mode, difficulty = choice.difficulty) {
 	});
 	for (const l of rivalLooks) l.car.visible = looks.some((q) => q.car === l.car);
 	screens.close(); paused = false; doneAt = null; freshBest = false;
-	raceHud.show(!shot); hud.show(true); touch.show(touchFirst() && !shot);
+	raceHud.show(!shot); hud.show(true); itemHud.show(!!sim.items && !shot); touch.arms(sim.items ? sim.player : null); touch.show(touchFirst() && !shot);
 	stepper.resync(performance.now()); frameSnap = true;
 }
 function toMenu() {
-	sim = null; paused = false; raceHud.show(false); hud.show(false); ghostLook.visible = false;
+	sim = null; paused = false; raceHud.show(false); hud.show(false); itemHud.show(false); itemLook.update(null); ghostLook.visible = false;
 	for (const l of rivalLooks) l.car.visible = false;
 	touch.show(false); parkCar();
-	menus.title({ best: store.get('best') ?? {}, choice, onStart: begin, onSettings: openSettings, onControls: () => menus.controls({ onGo: toMenu, goText: 'Back' }) });
+	const all = store.get('best') ?? {}, shownBest = { trial: all.trial }; for (const k of ['easy', 'normal', 'hard']) shownBest[k] = all[k + (weapons ? 'Weapons' : '')];
+	menus.title({ best: shownBest, choice, carName: carById(carId).name, onGarage: openGarage, weapons, onWeapons: (on) => { weapons = on; store.set('weapons', on); toMenu(); screens.layer.querySelector('button[data-mode=weapons]')?.focus(); }, onStart: begin, onSettings: openSettings, onControls: () => menus.controls({ onGo: toMenu, goText: 'Back' }) });
 	if (qualityNote) { screens.el('p', 'note', screens.layer.querySelector('.panel'), qualityNote); }
 }
 // the car on the grid behind the title
@@ -157,6 +165,17 @@ function parkCar() {
 	const s = 74, [x, y, z] = world.road.at(s, -world.layout.lane/2);
 	playerLook.car.position.set(x, y, z); playerLook.car.rotation.set(0, -world.road.heading(s), 0, 'YXZ');
 	for (const f of playerLook.flames) f.power.value = 0;
+}
+function openGarage() {
+	menus.garage({
+		cars: CARS, current: carId, onBack: toMenu,
+		async pick(id) {
+			if (id === carId) return;
+			await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // let the screen say it is building first
+			playerLook.use(id); carId = id; store.set('car', id);
+			scene.remove(ghostLook); ghostLook = buildGhost(scene, playerLook.body);
+		},
+	});
 }
 function openSettings() {
 	menus.settings({
@@ -200,6 +219,9 @@ function saveBest() {
 	if (mine && (!best[key] || mine < best[key])) { best[key] = mine; store.set('best', best); return true; }
 	return false;
 }
+const near = (p) => { const c = sim.player.c; return Math.max(0, 1 - Math.hypot(p.x - c.x, p.z - c.z)/90)**1.5; }; // how loud something there is
+let tipShown = !!store.get('seenLock');
+const LOADED = { nitro: 'Nitro', missile: 'Missile loaded', mine: 'Mine loaded' };
 const said = (e) => {
 	const mine = e.car?.player;
 	switch (e.type) {
@@ -212,6 +234,18 @@ const said = (e) => {
 		case 'driftLost': if (mine) hud.reward('Drift lost', .8); break;
 		case 'slipstream': if (mine) hud.reward('Slipstream', .9); break;
 		case 'cleanLap': if (mine) hud.reward('Clean lap: nitro', 1.4); break;
+		case 'pickup': itemLook.sparkle(e.box); if (mine) { hud.reward(LOADED[e.kind], .9); sound.arms('pickup'); } break;
+		case 'locked': if (mine) { sound.arms('locked'); if (!tipShown) { tipShown = true; store.set('seenLock', true); hud.tip(touch.active ? 'Locked: tap Missile to fire' : 'Locked: press E to fire a missile', 4); } } break;
+		case 'noLock': if (mine) { hud.reward('No lock', .8); sound.arms('empty'); } break;
+		case 'empty': if (mine) { hud.reward(e.kind === 'mine' ? 'No mines' : 'No missiles', .8); sound.arms('empty'); } break;
+		case 'missileFire': sound.arms('launch', mine ? 1 : near(e.car.c)); break;
+		case 'mineFire': sound.arms('mine', mine ? 1 : near(e.car.c)); break;
+		case 'missileDodged': if (mine) { hud.reward('Dodged', 1.1); sound.arms('dodged'); } else if (e.by.player) hud.reward('Missed', .9); break;
+		case 'missileHit': case 'mineHit': {
+			itemLook.boom(e.car.c.x, e.car.c.y, e.car.c.z); sound.arms('boom', mine ? 1 : Math.max(near(e.car.c), e.by.player ? .35 : 0));
+			if (mine) { hud.reward(e.type === 'mineHit' ? 'Hit a mine' : `Hit by ${e.by.name}`, 1.2); if (!fx.reduced) fx.shake.amount = .22; } else if (e.by.player) hud.reward(`Hit ${e.car.name}`, 1.2);
+			break;
+		}
 		case 'newGhost': store.set('ghost', { time: e.time, samples: sim.ghost.samples.map((q) => q.map((v) => Math.round(v*100)/100)) }); break;
 		case 'lap':
 			if (!mine || sim.mode === 'free') break;
@@ -224,7 +258,7 @@ const said = (e) => {
 };
 
 const stepper = createStepper({
-	input: { throttle: 0, brake: 0, slide: false, steer: 0, analog: false, drift: false, nitro: false, reset: false, corner: false },
+	input: { throttle: 0, brake: 0, slide: false, steer: 0, analog: false, drift: false, nitro: false, reset: false, corner: false, missile: false, mine: false },
 	step(dt, input) {
 		if (!sim || paused) return;
 		for (const l of looks) l.was = pick(l.sim.c);
@@ -253,7 +287,8 @@ let last = performance.now(), frame = 0, dark = 0;
 const TUNNEL = ZONES.find((z) => z.name === 'Tunnel'), sky = scene.environmentIntensity, haze = race.haze.value;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a)*t;
 // for the browser console and the automated checks. run(): race time at full speed, the player driven by the auto driver
-const run = (seconds) => { if (!sim) return; sim.player.driver ??= autoDriver(); for (let i = 0; i < seconds*120 && !sim.done; i++) { for (const l of looks) l.was = pick(l.sim.c); sim.step(1/120, stepper.input); for (const e of sim.events) said(e); } stepper.resync(performance.now()); };
+// hands: true leaves the player to the keys that are down
+const run = (seconds, hands = false) => { if (!sim) return; if (!hands) sim.player.driver ??= autoDriver(); for (let i = 0; i < seconds*120 && !sim.done; i++) { for (const l of looks) l.was = pick(l.sim.c); sim.step(1/120, stepper.input); for (const e of sim.events) said(e); } stepper.resync(performance.now()); };
 const cpu = { steps: 0, sim: 0, draw: 0, frames: 0 }; // milliseconds spent in this loop, for the frame time checks
 // put the player at a metre (screenshots round the lap)
 const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, createCar(world, { s, d, v: 40/3.6 })); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
@@ -261,14 +296,14 @@ const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, c
 const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: (i % 2 ? 1 : -1)*world.layout.lane/2, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
 // freeze: the picture stays still (driving and effects stop) while it keeps drawing, for before and after pictures
 let frozen = false, view = null;
-window.nest = { fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, view: (fn) => { view = fn; }, cam, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
+window.nest = { itemLook, garage: playerLook, get carId() { return carId; }, fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, view: (fn) => { view = fn; }, cam, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
 // prepare everything the first race needs while the loading screen is up, so nothing is built or compiled mid race:
 // the racing line and speed plan, every shader (rivals, ghost, nitro flames, effects shown for a moment), every texture
 prepareRace(world, P);
 sound.prepare();
 {
 	const hidden = [];
-	for (const o of [...rivalLooks.map((l) => l.car), ghostLook]) if (!o.visible) { o.visible = true; hidden.push(o); }
+	for (const o of [...rivalLooks.map((l) => l.car), ghostLook, itemLook.group]) if (!o.visible) { o.visible = true; hidden.push(o); }
 	fx.show(true);
 	renderer.compile(scene, camera);
 	const seen = new Set();
@@ -300,8 +335,10 @@ renderer.setAnimationLoop((now) => {
 			const r = { ...c, x: w.x + (c.x - w.x)*a, y: w.y + (c.y - w.y)*a, z: w.z + (c.z - w.z)*a, thN: lerpAngle(w.thN, c.thN, a), thM: lerpAngle(w.thM, c.thM, a), v: w.v + (c.v - w.v)*a };
 			l.r = r;
 			updateShow(l.show, r, still ? 0 : dt, world.road);
-			l.car.position.set(r.x, r.y, r.z);
-			l.car.rotation.set(l.show.roll, -r.thN, l.show.slope + l.show.pitch, 'YXZ');
+			// struck: a hop and a wobble, for show. The car itself goes straight on
+			const hop = sim.items ? (sim.items.t - l.sim.hitAt)/.7 : 1, up = hop > 0 && hop < 1 ? Math.sin(hop*Math.PI) : 0;
+			l.car.position.set(r.x, r.y + up*.6, r.z);
+			l.car.rotation.set(l.show.roll + up*Math.sin(hop*9)*.16, -r.thN, l.show.slope + l.show.pitch, 'YXZ');
 			l.car.roll(still ? 0 : r.v*dt, -l.show.steerShow);
 			for (const f of l.flames) f.power.value = c.power;
 		}
@@ -309,6 +346,7 @@ renderer.setAnimationLoop((now) => {
 		cam.update(me.r, P, frozen ? 0 : dt, frameSnap); frameSnap = false;
 		if (view) view(camera, me.r, world.road); // a fixed camera for before and after pictures
 		fx.update(looks.map((l) => ({ c: l.sim.c, car: l.car, player: l.sim.player })), paused || shot || frozen ? 0 : dt);
+		itemLook.update(sim.items, sim.player, still ? 0 : dt);
 		if (!paused && !frozen) sound.update(sim.player.c, stepper.input, sim, dt);
 		sound.hush(paused || shot);
 		sound.music.set(shot ? 'off' : paused ? 'pause' : 'race');
@@ -316,13 +354,17 @@ renderer.setAnimationLoop((now) => {
 		rush.style.opacity = reduced ? 0 : (sim.player.c.power*.85).toFixed(3);
 		hud.update(sim.player.c, dt);
 		raceHud.update(sim, dt);
+		if (sim.items) {
+			const mine = sim.player; itemHud.update(sim.items, mine, mine.lock && looks.find((l) => l.sim === mine.lock)?.r, camera, innerWidth, innerHeight);
+			touch.arms(mine); if (!still) sound.warn(sim.items.incoming(mine), dt);
+		}
 		debug.update(sim.player.c, { show: me.show, length: world.road.length, zone: world.surf.zoneAt(sim.player.c.s).name, steps }, dt);
 		// the ghost of the best lap
 		const pose = sim.mode === 'trial' && sim.state === 'racing' && sim.player.finish === null ? sim.ghostAt(sim.raceT - sim.player.lapStart) : null;
 		ghostLook.visible = !!pose;
 		if (pose) { ghostLook.position.set(pose.x, pose.y, pose.z); ghostLook.rotation.set(0, -pose.th, 0, 'YXZ'); }
 		if (doneAt !== null && performance.now() - doneAt > 1200 && !screens.open) {
-			hud.show(false); raceHud.show(false);
+			hud.show(false); raceHud.show(false); itemHud.show(false);
 			screens.results(sim, { onAgain: () => start(), onMenu: toMenu, best: freshBest ? `New best lap: ${clock(sim.player.best)}` : null });
 		}
 	} else {

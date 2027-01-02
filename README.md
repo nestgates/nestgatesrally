@@ -1,6 +1,6 @@
 # NEST Gates Rally
 
-An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), through a Rwandan landscape: city start, hill climb, red dirt tea fields, a roadside village, a eucalyptus run, a tunnel and the final bends, on a 24 m road with four lanes. Drift to earn nitro, burn it to pass. Three rivals on Easy, Normal or Hard, or a time trial against your own ghost.
+An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), through a Rwandan landscape: city start, hill climb, red dirt tea fields, a roadside village, a eucalyptus run, a tunnel and the final bends, on a 24 m road with four lanes. Drift to earn nitro, burn it to pass. Three rivals on Easy, Normal or Hard, or a time trial against your own ghost. Six cars to choose from, all free, and races with or without weapons.
 
 ## Play
 
@@ -19,16 +19,26 @@ An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), thro
 | Steer | left and right arrows |
 | Corner speed: hold, and the car slows to a safe speed for the next bend | A |
 | Drift | Space |
+| Missile: fires at the car in the brackets | E |
+| Mine: shoots straight ahead, then lies on the road | D |
 | Back on the road | R |
 | Camera: chase, close behind, bonnet | C |
 | Pause | Escape |
 | Tuning sliders, debug panel | T, F2 |
 
-Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, left bumper holds corner speed, X back on the road, Y changes the camera, Start pauses.
+Gamepad: right trigger accelerates, left trigger brakes, left stick steers, A drifts, right bumper fires nitro, left bumper holds corner speed, B fires a missile, pressing the right stick or d pad down fires a mine, X back on the road, Y changes the camera, Start pauses.
 
-Touch (phones and tablets, held sideways): steer on the left; brake, drift and nitro on the right; the car accelerates by itself and slows for bends by itself (Touch corner speed in Settings).
+Touch (phones and tablets, held sideways): steer on the left; brake, drift and nitro on the right, with missile and mine above them in races with weapons; the car accelerates by itself and slows for bends by itself (Touch corner speed in Settings).
 
 A drift starts small and grows while S or Space is held (a tap about 17 degrees, a long hold about 40); released, it keeps its angle until you straighten up. Bigger slides earn more nitro.
+
+## Weapons
+
+On or Off on the title. Everyone starts with one missile; rows of pickups on the road give missiles, mines (two of each at most) and nitro.
+
+* **Missile.** Stay behind a car for half a second until the brackets say Locked, then press E. It follows that car.
+* **Dodging.** When one is coming the screen says so. Wait for Dodge now, then drift, or swerve the other way. Too early, too late, or just holding the turn you are in, and it hits.
+* **Mine.** Shoots straight where the car points, then lies there. Another driver's mines have a red ring; your own do not, and cannot hurt you.
 
 The controls are shown once before the first race, and again under Controls on the title.
 

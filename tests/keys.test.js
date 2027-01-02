@@ -21,6 +21,10 @@ describe('the key map', () => {
 		expect(one('KeyA')).toMatchObject({ steer: 0, corner: true, throttle: 0 }); expect(one('KeyD').steer).toBe(0);
 		expect(one('Space').drift).toBe(true);
 	});
+	it('E fires a missile and D a mine, and neither touches the driving', () => {
+		const none = valuesOf(new Set());
+		expect(valuesOf(new Set(['KeyE']))).toEqual({ ...none, missile: true }); expect(valuesOf(new Set(['KeyD']))).toEqual({ ...none, mine: true });
+	});
 	it('Shift does nothing, and the keyboard never sends a brake tap', () => {
 		expect(MAP.ShiftLeft).toBeUndefined(); expect(MAP.ShiftRight).toBeUndefined();
 		for (const code of Object.keys(MAP)) expect(valuesOf(new Set([code])).brake).toBe(0);

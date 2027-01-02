@@ -154,3 +154,34 @@ canvas { display: block; }
 @media (max-width: 700px) { .settingsPanel { grid-template-columns: 1fr; } .settingsPanel > h2, .settingsPanel > .btn { grid-column: 1; } }
 .touchMode .miniMap { width: 110px; height: 110px; top: 12px; right: 12px; }
 .touchMode .tSteer { font-size: 40px; }
+
+/* Phase 7: weapons and the garage */
+.arms { display: inline-flex; gap: 8px; margin-bottom: 8px; margin-left: 8px; vertical-align: top; }
+.arms[hidden], .lockBox[hidden], .incoming[hidden], .touchArms[hidden] { display: none; }
+.arm { display: inline-flex; gap: 8px; align-items: center; padding: 5px 10px 5px 6px; border-radius: 6px; background: #1a1a1acc; border: 2px solid #f0f0f055; font-size: 14px; font-weight: 700; }
+.armKey { padding: 1px 8px; border-radius: 4px; background: var(--white); color: var(--black); font-weight: 800; }
+.armCount { font-variant-numeric: tabular-nums; font-weight: 800; }
+.arm.none { opacity: .55; }
+.arm.ready { border-color: var(--lime); }
+.lockBox { position: absolute; left: 0; top: 0; border: 2px dashed #f0f0f0cc; border-radius: 6px; will-change: transform; }
+.lockBox.locked { border: 3px solid #ff6a30; }
+.lockText { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: #1a1a1acc; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.incoming { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); min-width: 280px; padding: 10px 18px 12px; border-radius: 8px; background: #1a1a1ae6; border: 3px solid #f0f0f088; text-align: center; }
+.incomingText { font-weight: 800; font-size: 22px; white-space: nowrap; }
+.incoming.now { border-color: #ff6a30; }
+.incoming.now .incomingText { font-size: 28px; }
+.incomingTrack { height: 7px; margin-top: 8px; border-radius: 4px; background: #f0f0f022; overflow: hidden; }
+.incomingFill { height: 100%; background: #ff6a30; }
+.touchArms { left: auto; right: max(22px, env(safe-area-inset-right)); bottom: 142px; }
+.tArm { width: 78px; height: 78px; min-width: 72px; padding: 0; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.tCount { font-size: 18px; }
+.touchMode .arms { display: none; }
+.touchMode .incoming { bottom: 30%; }
+.garageList { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.garageList .btn { padding: 12px 8px; }
+.garageList .btn.on::before { content: '✓'; }
+.garageAbout { margin: 4px 0 0; font-weight: 700; min-height: 2.7em; }
+.garageStats { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin-bottom: 4px; }
+.garageBar { height: 10px; border-radius: 5px; background: #f0f0f022; overflow: hidden; }
+.garageFill { height: 100%; background: var(--white); transition: width .2s ease-out; }
+.setupRow .btn { font-size: 15px; padding: 10px 12px; }

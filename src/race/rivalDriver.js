@@ -38,7 +38,7 @@ export function createRival(world, line, profile, P, { skill = .9, drift = .5, n
 		if (st.mistakeT > 0) st.mistakeT -= dt;
 		// steering: pure pursuit on the line plus the lane
 		const look = 5 + v*.3, sa = c.s + look;
-		let dl = clamp(line.offset(sa) + st.lane + wide, -margin, margin);
+		let dl = clamp(line.offset(sa) + st.lane + wide + (ctx.bias ?? 0), -margin, margin);
 		// a car alongside: keep 2.7 m from it on my own side; with no room there, drop back behind it
 		for (const { o, ds } of near) {
 			const side = sign(c.d - o.d) || 1;

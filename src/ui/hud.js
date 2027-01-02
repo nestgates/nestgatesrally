@@ -30,6 +30,7 @@ export function createHud(root) {
 			if ((hintT -= dt) <= 0) hint.classList.remove('show');
 		},
 		reward(text, seconds = 1.1) { reward.textContent = text; reward.classList.remove('show'); void reward.offsetWidth; reward.classList.add('show'); rewardT = seconds; },
+		tip(text, seconds = 5) { hint.textContent = text; hint.classList.add('show'); hintT = seconds; },
 		// the drift release hint: once, after the first good drift
 		firstGoodDrift() { if (hintShown) return; hintShown = true; hint.textContent = 'Fire nitro right as a drift ends for an extra kick'; hint.classList.add('show'); hintT = 4.5; },
 	};

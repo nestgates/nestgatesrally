@@ -46,6 +46,12 @@ function endDrift(c, P, clean) {
 	c.pending = 0; c.earned = 0;
 }
 
+// hit by a weapon: the car keeps this share of its speed, and a drift or a burn is over. It stays pointing where it was
+export function strike(c, P, keep) {
+	endDrift(c, P, false);
+	c.v *= keep; c.burning = false; c.kickT = 0;
+}
+
 function placeOnRoad(c, world, s, v) {
 	const [x, , z] = world.road.at(s, 0), th = world.road.heading(s);
 	Object.assign(c, { x, z, s, d: 0, thN: th, thM: th, v, drifting: false, recovering: false, pending: 0, earned: 0, steer: 0 });
