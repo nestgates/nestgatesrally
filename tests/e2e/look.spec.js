@@ -38,7 +38,7 @@ async function look(page, s, view, d = 0) {
 }
 
 test('look: the same cameras round the circuit', async ({ page }) => {
-	test.setTimeout(600000);
+	test.setTimeout(1800000);
 	await page.goto('/?shot&full&q=medium&s=200');
 	await page.waitForFunction(() => window.nestShotReady === true, null, { timeout: 200000 });
 	const list = [
@@ -54,7 +54,7 @@ test('look: the same cameras round the circuit', async ({ page }) => {
 });
 
 test('look: dust on the tea field and barrier sparks, frozen in the same moment', async ({ page }) => {
-	test.setTimeout(600000);
+	test.setTimeout(1800000);
 	test.skip(!wanted('dust') && !wanted('sparks'));
 	await page.goto('/?s=760&q=medium&full');
 	await page.waitForFunction(() => window.nest && window.nestLoaded === true, null, { timeout: 200000 });

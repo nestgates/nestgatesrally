@@ -142,7 +142,7 @@ test('gamepad in the menus: d pad moves the focus, A presses, B goes back', asyn
 	expect(await focused()).toBe('normal');
 	await tap(13); expect(await focused()).toBe('hard');
 	await tap(12); await tap(12); expect(await focused()).toBe('easy');
-	await tap(13); await tap(13); await tap(13); await tap(13); expect(await focused()).toBe('settings');
+	for (let i = 0; i < 6; i++) await tap(13); expect(await focused()).toBe('settings'); // past Race online and Log in
 	await tap(0); await expect(page.locator('.settingsPanel')).toBeVisible();
 	await tap(1); await expect(page.locator('.titlePanel')).toBeVisible(); // B: back to the title
 	await tap(0); // A on Race on Normal: the controls card first

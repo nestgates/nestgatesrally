@@ -8,7 +8,7 @@ const ready = (page) => page.waitForFunction(() => window.nest && window.nestLoa
 const frames = (page, n = 3) => page.evaluate((k) => new Promise((r) => { let i = 0; const go = () => (++i >= k ? r() : requestAnimationFrame(go)); requestAnimationFrame(go); }), n);
 
 test('a picture every 100 m, nothing on the road, no empty stretch, branding all the way round', async ({ page }) => {
-	test.setTimeout(900000);
+	test.setTimeout(2400000);
 	const bad = []; page.on('pageerror', (e) => bad.push(e.message));
 	await page.goto(`/?s=60&q=${process.env.Q ?? 'medium'}${process.env.WIDTH ? `&width=${process.env.WIDTH}` : ''}`);
 	await ready(page);

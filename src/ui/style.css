@@ -225,3 +225,18 @@ canvas { display: block; }
 .row > .btn { align-items: center; }
 .whoBtn { min-width: 0; flex-direction: column; gap: 1px; padding-top: 5px; padding-bottom: 5px; }
 .whoName { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a phone held sideways is low: a small logo, and the button that starts things always in sight */
+@media (max-height: 500px) {
+	.panel { padding: 14px 20px; gap: 8px; max-height: 96vh; }
+	.titlePanel .logo { width: 46%; }
+	.titlePanel:not(.garagePanel) { width: min(680px, 86vw); display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+	.titlePanel:not(.garagePanel) > .logo, .titlePanel:not(.garagePanel) > .sub, .titlePanel:not(.garagePanel) > .row, .titlePanel:not(.garagePanel) > .note { grid-column: 1 / 3; }
+	.titlePanel .keysHelp { display: none; }
+	.titlePanel .btn { padding-top: 9px; padding-bottom: 9px; }
+	.titlePanel .btn:not(.primary):not(.on) { background: #1a1a1acc; }
+	.titlePanel .whoBtn { padding-top: 2px; padding-bottom: 2px; }
+	.portalPanel, .gearPanel { width: min(680px, 92vw); }
+	.codeShow { font-size: 30px; }
+	.portalPanel > .btn.primary, .gearPanel > .btn.primary { position: sticky; bottom: -14px; z-index: 1; }
+	.portalPanel > .btn.primary:disabled { opacity: 1; background: #59613a; border-color: #59613a; }
+}
