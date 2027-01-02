@@ -274,9 +274,12 @@ Asked for by the owner after version 1. Built one phase at a time, each with its
 * A hit costs about 2 s and never turns the car round. After a hit nothing can hit that car for 3 s.
 
 ### Phase 8: online races
-* A player creates a portal with a code and waits. Others type the code and join. The host starts the race, chooses the number of laps, and whether computer rivals drive too.
-* Typing the code while a race is running puts you on a waiting list until that race is over.
+* One player opens a portal with a code and waits. Others type the code and join, at most four people. The host starts the race, and chooses the number of laps (1, 2, 3, 5, 10), whether computer rivals fill the free places, how they drive, and weapons.
+* Typing the code while a race is running, or when the portal is full, puts you on a waiting list until that race is over or a place is free.
+* Everybody sees the same race: the same order and times at the end, and every hit on the same car. Each computer drives its own car, and a hit or a dodge is decided by what that car's driver saw.
+* The race ends when everyone is home, or 45 s after the first person. It cannot be paused. When the host leaves, the portal closes.
 
 ### Phase 9: accounts, points, upgrades
-* An account has a name and an email address. Points belong to the account, so they follow the player to any device.
-* Points improve the car. Every car stays free.
+* An account has a name, an email address and a password. Logged in once, a device stays logged in until the player logs out. Points belong to the account, so they follow the player to any device. Racing without an account stays possible, without points.
+* Points come from finishing races, more for a better place, a longer race and harder rivals, and most against people.
+* Points improve the car: engine, nitro, tyres and armour, five small levels each, for each car. Every car stays free. A car with everything is at most 4 percent quicker.

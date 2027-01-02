@@ -21,7 +21,7 @@ export function createScreens(root) {
 	};
 	addEventListener('keydown', (e) => {
 		if (!current || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
-		if (document.activeElement?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
+		if (document.activeElement?.tagName === 'INPUT' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
 		if (move(e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1)) { e.preventDefault(); e.stopPropagation(); }
 	}, true);
 	return {
@@ -45,7 +45,17 @@ export function createScreens(root) {
 				button(p, 'Resume', onResume, 'primary'); button(p, 'Restart', onRestart); button(p, 'Menu', onMenu);
 			});
 		},
-		results(sim, { onAgain, onMenu, best }) {
+		setPoints(text) { const line = layer.querySelector('.pointsLine'); if (line) line.textContent = text; },
+		// online: the race goes on behind this, nobody can stop it for the others
+		raceMenu({ onResume, onLeave, host }) {
+			open((p) => {
+				el('h2', '', p, 'The race goes on');
+				el('p', 'note', p, host ? 'An online race cannot be paused. You are the host: if you leave, the portal closes for everyone.' : 'An online race cannot be paused. If you leave, you are out of this race.');
+				button(p, 'Back to the race', onResume, 'primary'); button(p, 'Leave the portal', onLeave);
+			});
+		},
+		// again: what the first button says. points: { text } or null; setPoints(text) changes it when the server has answered
+		results(sim, { onAgain, onMenu, best, again = sim.mode === 'race' ? 'Race again' : 'Go again', menu = 'Menu', points = null }) {
 			open((p) => {
 				const rows = sim.results(), me = rows.find((r) => r.player);
 				el('h2', '', p, sim.mode === 'race' ? `You finished ${ordinal(me.place)}` : 'Time trial');
@@ -57,8 +67,9 @@ export function createScreens(root) {
 					el('td', '', tr, r.time === null ? 'Did not finish' : (r.estimated ? 'about ' : '') + clock(r.time)); el('td', '', tr, r.best ? clock(r.best) : '');
 				} else me.laps.forEach((t, i) => { const tr = el('tr', t === me.best ? 'me' : '', table); el('td', '', tr, `Lap ${i + 1}`); el('td', '', tr, clock(t)); });
 				if (best) el('p', 'note', p, best);
+				if (points) { const line = el('p', 'pointsLine', p, points.text); line.setAttribute('role', 'status'); }
 				const row = el('div', 'row', p);
-				button(row, sim.mode === 'race' ? 'Race again' : 'Go again', onAgain, 'primary'); button(row, 'Menu', onMenu);
+				button(row, again, onAgain, 'primary'); button(row, menu, onMenu);
 				const link = el('a', 'quiet', p, 'Built by NEST Gates'); link.href = 'https://nestgates.site'; link.target = '_blank'; link.rel = 'noopener';
 			});
 		},

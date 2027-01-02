@@ -10,15 +10,15 @@ import { wrapAngle } from './driving/trackModel.js';
 import { createShow, updateShow } from './driving/show.js';
 import { createRaceSim, prepareRace, RIVALS } from './race/raceSim.js';
 import { createRival } from './race/rivalDriver.js';
-import { CARS, carById, carTuning } from './driving/cars.js';
+import { CARS, carById, carTuning, carKeep } from './driving/cars.js';
 import { ZONES } from '../engine/track.js';
 import { buildCircuit, SKY } from './world/circuit.js';
 import { buildScenery } from './world/scenery.js';
 import { loadLogos, brandArt } from './world/brandArt.js';
 import { createEffects } from './world/effects.js';
 import { createItemLook } from './world/itemLook.js';
-import { buildPlayerCar, circuitReflections } from './world/playerCar.js';
-import { buildRivalCar, buildGhost } from './world/rivalCars.js';
+import { buildPlayerCar, circuitReflections, reflectStill } from './world/playerCar.js';
+import { buildRivalCar, buildGhost, buildPeerCar, PAINT } from './world/rivalCars.js';
 import { chaseCamera, CAMERAS, CAMERA_NAMES } from './world/chaseCamera.js';
 import { keyboard } from './input/keyboard.js';
 import { gamepad } from './input/gamepad.js';
@@ -30,6 +30,13 @@ import { createDebugPanel } from './ui/debugPanel.js';
 import { createSliders, loadTuning } from './ui/sliders.js';
 import { store } from './ui/store.js';
 import { createMenus } from './ui/menus.js';
+import { createOnlineMenus } from './ui/onlineMenus.js';
+import { createNameTags } from './ui/nameTags.js';
+import { createOnline } from './net/online.js';
+import { createAccount } from './net/account.js';
+import { cleanCode, cleanName, newCode } from './net/portal.js';
+import { openRoom } from './net/realtime.js';
+import { openRoom as openTabRoom } from './net/tabRoom.js';
 import { createSound } from './audio/sound.js';
 import { touchControls, touchFirst } from './input/touch.js';
 
@@ -141,24 +148,126 @@ function begin(mode, difficulty) {
 }
 function start(mode = choice.mode, difficulty = choice.difficulty) {
 	if (mode !== 'free') choice = { mode, difficulty };
-	sim = createRaceSim(world, P, { mode, difficulty, seed: (Date.now() % 100000) + 1, ghost: mode === 'trial' ? store.get('ghost') : null, freeAt: mode === 'free' ? freeAt : null, weapons: mode === 'race' ? weapons : mode === 'free' && query.has('weapons'), playerP: carTuning(P, carId), playerKeep: carById(carId).keep ?? 0 });
+	sim = createRaceSim(world, P, { mode, difficulty, seed: (Date.now() % 100000) + 1, ghost: mode === 'trial' ? store.get('ghost') : null, freeAt: mode === 'free' ? freeAt : null, weapons: mode === 'race' ? weapons : mode === 'free' && query.has('weapons'), playerP: carTuning(P, carId, account.levels(carId)), playerKeep: carKeep(carId, account.levels(carId)) });
+	onTrack();
+}
+// the cars of the race that was just made, and the displays
+function onTrack() {
+	view0 = 'race'; nameTags.clear(); stepper.most = sim.net ? 180 : 12;
 	if (auto) sim.player.driver = autoDriver();
 	looks = sim.cars.map((car) => {
-		const look = car.player ? playerLook : rivalLooks[RIVALS.findIndex((r) => r.number === car.number)];
+		const look = car.player ? playerLook : car.human ? peerLook(car) : rivalLooks[RIVALS.findIndex((r) => r.number === car.number)];
 		return { car: look.car, flames: look.flames, show: createShow(), was: pick(car.c), sim: car };
 	});
-	for (const l of rivalLooks) l.car.visible = looks.some((q) => q.car === l.car);
+	for (const l of [...rivalLooks, ...peerLooks.values()]) l.car.visible = looks.some((q) => q.car === l.car);
 	screens.close(); paused = false; doneAt = null; freshBest = false;
 	raceHud.show(!shot); hud.show(true); itemHud.show(!!sim.items && !shot); touch.arms(sim.items ? sim.player : null); touch.show(touchFirst() && !shot);
 	stepper.resync(performance.now()); frameSnap = true;
 }
 function toMenu() {
-	sim = null; paused = false; raceHud.show(false); hud.show(false); itemHud.show(false); itemLook.update(null); ghostLook.visible = false;
-	for (const l of rivalLooks) l.car.visible = false;
-	touch.show(false); parkCar();
+	net.leave(); offTrack(); view0 = 'title'; pendingNote = '';
 	const all = store.get('best') ?? {}, shownBest = { trial: all.trial }; for (const k of ['easy', 'normal', 'hard']) shownBest[k] = all[k + (weapons ? 'Weapons' : '')];
-	menus.title({ best: shownBest, choice, carName: carById(carId).name, onGarage: openGarage, weapons, onWeapons: (on) => { weapons = on; store.set('weapons', on); toMenu(); screens.layer.querySelector('button[data-mode=weapons]')?.focus(); }, onStart: begin, onSettings: openSettings, onControls: () => menus.controls({ onGo: toMenu, goText: 'Back' }) });
+	menus.title({ best: shownBest, choice, carName: carById(carId).name, onGarage: openGarage, weapons, onWeapons: (on) => { weapons = on; store.set('weapons', on); toMenu(); screens.layer.querySelector('button[data-mode=weapons]')?.focus(); }, onStart: begin, onSettings: openSettings, onControls: () => menus.controls({ onGo: toMenu, goText: 'Back' }), player: account.signedIn ? account.player : null, onOnline: () => openMeet(), onAccount: () => openAccount(toMenu) });
 	if (qualityNote) { screens.el('p', 'note', screens.layer.querySelector('.panel'), qualityNote); }
+}
+function offTrack() {
+	net.detach(); nameTags.clear();
+	sim = null; paused = false; raceHud.show(false); hud.show(false); itemHud.show(false); itemLook.update(null); ghostLook.visible = false;
+	for (const l of [...rivalLooks, ...peerLooks.values()]) l.car.visible = false;
+	touch.show(false); parkCar();
+}
+// online: the portal, the race it starts, and the way back to it
+const nameTags = createNameTags(ui), online = createOnlineMenus(screens), peerLooks = new Map();
+// what is on the screen: title, meet, portal, garage, gear, account, race, results
+let view0 = 'title', pendingNote = '';
+const account = createAccount({ store });
+// getRandomValues: also there on a phone that plays over the home network, where randomUUID is not
+const netId = [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const net = createOnline({
+	openRoom: query.get('room') === 'tabs' ? openTabRoom : openRoom, me: { id: netId, name: '', car: carId }, rivals: RIVALS,
+	on: { change: () => { if (view0 === 'portal') openPortal(); prepareLooks(); }, start: startOnline, closed },
+});
+const home = () => (net.state ? openPortal() : pendingNote ? openMeet(pendingNote) : toMenu());
+const CLOSED = { hostLeft: 'The host left, so the portal closed.', taken: 'That code is in use already. Choose another one.', noServer: 'No connection to the server. Check your internet and try again.', lost: 'The connection to the server was lost.' };
+function closed(why) {
+	pendingNote = CLOSED[why] ?? 'The portal closed.';
+	if (view0 === 'results') return; // let them read it first
+	openMeet(pendingNote);
+}
+// a car for each of the others, built while they wait in the portal and kept
+const lookKey = (car, number) => `${carById(car).id}_${number}`;
+function peerLook({ car, number }) {
+	const key = lookKey(car, number); if (peerLooks.has(key)) return peerLooks.get(key);
+	const look = buildPeerCar(race, { body: carById(car).id, number }, { logos, detail: Q.rival }); reflectStill(look.car, playerLook.env);
+	renderer.compile(scene, camera); look.car.visible = false; peerLooks.set(key, look); return look;
+}
+let preparing = false;
+function prepareLooks() {
+	if (preparing || sim) return;
+	const next = net.state?.players.find((p) => p.id !== netId && !peerLooks.has(lookKey(p.car, p.n))); if (!next) return;
+	preparing = true; setTimeout(() => { preparing = false; if (sim) return; peerLook({ car: next.car, number: next.n }); prepareLooks(); }, 60);
+}
+function openMeet(note = '', code = '') {
+	if (net.state) net.leave(); offTrack(); view0 = 'meet'; pendingNote = '';
+	const mine = account.signedIn && account.player;
+	online.meet({
+		name: mine ? mine.name : cleanName(store.get('name') ?? ''), account: !!mine, note, code: code || store.get('code') || '', onBack: toMenu, onAccount: () => openAccount(() => openMeet('', code)),
+		go(role, k, name) {
+			if (!mine) store.set('name', name);
+			if (k) store.set('code', k); else k = newCode();
+			view0 = 'portal'; net.update({ name, car: carId }); net.open(role, k, store.get('portalSettings') ?? {});
+		},
+	});
+}
+function openPortal() {
+	offTrack(); view0 = 'portal'; const st = net.state; if (!st) return;
+	online.portal({
+		st, me: netId, mine: net.mine, ready: net.ready, carName: (id) => carById(id).name, onCar: openGarage,
+		onSet: (more) => { net.set(more); store.set('portalSettings', net.state.settings); }, onStart: () => net.startRace(), onLeave: () => { net.leave(); openMeet(); },
+		async onCopy() {
+			const u = new URL(location.href); u.search = ''; u.searchParams.set('portal', st.code); let ok = true;
+			try { await navigator.clipboard.writeText(u.href); } catch { ok = false; }
+			const b = screens.layer.querySelector('[data-mode=copy]'); if (b) b.textContent = ok ? 'Copied' : 'Could not copy';
+		},
+	});
+}
+function startOnline(spec) {
+	const entrants = spec.entrants.map((e) => e.human ? { ...e, color: PAINT[e.number - 1] } : { ...RIVALS.find((r) => r.number === e.number) ?? RIVALS[0], id: e.id, human: false });
+	const S = spec.settings, mine = account.levels(carId);
+	sim = createRaceSim(world, P, { difficulty: S.difficulty, laps: S.laps, seed: spec.race, weapons: S.weapons, playerP: carTuning(P, carId, mine), playerKeep: carKeep(carId, mine), net: net.netFor({ ...spec, entrants }) });
+	net.attach(sim); onTrack();
+	if (net.direct.some((d) => !d)) hud.tip('No direct connection: the others may move less smoothly', 5);
+}
+// a tab that is hidden draws nothing, but the others still race against this car, and a host still drives the rivals
+let behind = performance.now();
+setInterval(() => {
+	const now = performance.now(), gap = Math.min(2, (now - behind)/1000); behind = now;
+	if (!document.hidden || !sim?.net) return;
+	net.tick(); if (!sim || net.early) return;
+	for (let i = 0; i < gap*120; i++) { sim.step(1/120, stepper.input); for (const e of sim.events) said(e); }
+}, 250);
+addEventListener('pagehide', () => net.leave());
+
+function openAccount(back) {
+	view0 = 'account';
+	if (account.signedIn && account.player) return online.me({ player: account.player, onBack: back, onLogOut: () => { account.logOut(); back(); } });
+	const show = (making) => online.account({ making, onSwitch: () => show(!making), onBack: back, async submit({ name, email, password }) { if (making) await account.signUp(name, email, password); else await account.logIn(email, password); if (view0 === 'account') back(); } });
+	show(false);
+}
+function openGear(note = '') {
+	view0 = 'gear'; const car = carById(carId);
+	online.gear({ car, note: typeof note === 'string' ? note : '', player: account.signedIn ? account.player : null, levels: account.levels(carId), onBack: openGarage, onAccount: () => openAccount(openGear), async buy(part) { const r = await account.buy(car.id, part); if (view0 === 'gear') openGear(r.ok ? '' : r.why === 'points' ? 'Not enough points yet.' : 'This part is at its top level.'); } });
+}
+function showResults() {
+	view0 = 'results'; const p = sim.player, counts = sim.mode === 'race' && p.finish !== null, mine = sim.results().find((r) => r.player);
+	screens.results(sim, {
+		onAgain: sim.net ? home : () => start(), onMenu: toMenu, again: sim.net ? 'Back to the portal' : undefined, menu: sim.net ? 'Leave the portal' : 'Menu',
+		best: freshBest ? `New best lap: ${clock(p.best)}` : null, points: sim.mode !== 'race' ? null : { text: !counts ? 'You did not finish in time, so there are no points.' : account.signedIn ? 'Adding your points' : 'Log in from the menu to earn points for your races.' },
+	});
+	if (!counts || !account.signedIn) return;
+	account.raceDone({ online: !!sim.net, people: sim.net ? sim.cars.filter((c) => c.human).length : 1, difficulty: sim.difficulty, laps: sim.laps, place: mine.place, cars: sim.cars.length, seconds: p.finish })
+		.then((r) => screens.setPoints(r.why === 'day' ? `You have earned the most points a day allows. You have ${r.points}.` : r.gain ? `You earned ${r.gain} points. You have ${r.points}.` : `No points for this one. You have ${r.points}.`))
+		.catch((e) => screens.setPoints(`Your points were not saved. ${e.message}`));
 }
 // the car on the grid behind the title
 function parkCar() {
@@ -167,8 +276,9 @@ function parkCar() {
 	for (const f of playerLook.flames) f.power.value = 0;
 }
 function openGarage() {
+	view0 = 'garage';
 	menus.garage({
-		cars: CARS, current: carId, onBack: toMenu,
+		cars: CARS, current: carId, onBack: () => { net.update({ car: carId }); home(); }, onGear: openGear,
 		async pick(id) {
 			if (id === carId) return;
 			await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // let the screen say it is building first
@@ -208,6 +318,10 @@ function measure(now, dt) {
 }
 const pause = (on = !paused) => {
 	if (!sim || sim.done) return;
+	if (sim.net) { // online nobody can stop the race: the menu lies over it
+		if (screens.open) { screens.close(); touch.show(touchFirst()); } else { touch.show(false); screens.raceMenu({ host: net.isHost, onResume: () => pause(), onLeave: toMenu }); }
+		return;
+	}
 	paused = on; touch.show(!paused && touchFirst() && !shot);
 	if (paused) screens.pause({ onResume: () => pause(false), onRestart: () => start(), onMenu: toMenu });
 	else { screens.close(); stepper.resync(performance.now()); }
@@ -215,6 +329,7 @@ const pause = (on = !paused) => {
 
 // what the race says, shown to the player
 function saveBest() {
+	if (sim.net) return false; // online races have their own lengths and rivals
 	const key = bestKey(sim), best = { ...(store.get('best') ?? {}) }, mine = sim.player.best;
 	if (mine && (!best[key] || mine < best[key])) { best[key] = mine; store.set('best', best); return true; }
 	return false;
@@ -246,6 +361,8 @@ const said = (e) => {
 			if (mine) { hud.reward(e.type === 'mineHit' ? 'Hit a mine' : `Hit by ${e.by.name}`, 1.2); if (!fx.reduced) fx.shake.amount = .22; } else if (e.by.player) hud.reward(`Hit ${e.car.name}`, 1.2);
 			break;
 		}
+		case 'finish': if (sim.net && e.car.remote && e.car.human) hud.reward(`${e.car.name} finished`, 1.4); break;
+		case 'gone': hud.reward(`${e.car.name} left the race`, 1.6); { const l = looks.find((q) => q.sim === e.car); if (l) l.car.visible = false; } break;
 		case 'newGhost': store.set('ghost', { time: e.time, samples: sim.ghost.samples.map((q) => q.map((v) => Math.round(v*100)/100)) }); break;
 		case 'lap':
 			if (!mine || sim.mode === 'free') break;
@@ -273,7 +390,7 @@ const kb = keyboard((t, values) => { stopAuto(); stepper.push(t, (inp) => Object
 		if (e.code === 'KeyT') sliders.toggle();
 		else if (e.code === 'F2') { e.preventDefault(); debug.toggle(); }
 		else if (e.code === 'KeyC' && !e.repeat && sim && !paused) nextCamera();
-		else if (e.code === 'Escape') { if (sim?.done && screens.open) toMenu(); else pause(); }
+		else if (e.code === 'Escape') { if (sim?.done && screens.open) home(); else pause(); }
 	},
 });
 const pad = gamepad();
@@ -296,7 +413,7 @@ const teleport = (s, d = 0) => { if (!sim) return; Object.assign(sim.player.c, c
 const pack = (s) => { if (!sim) return; sim.cars.forEach((car, i) => Object.assign(car.c, createCar(world, { s: s + 10 - i*8, d: (i % 2 ? 1 : -1)*world.layout.lane/2, v: 24 }))); for (const l of looks) l.was = pick(l.sim.c); frameSnap = true; };
 // freeze: the picture stays still (driving and effects stop) while it keeps drawing, for before and after pictures
 let frozen = false, view = null;
-window.nest = { itemLook, garage: playerLook, get carId() { return carId; }, fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, view: (fn) => { view = fn; }, cam, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
+window.nest = { itemLook, net, account, startOnline, garage: playerLook, get carId() { return carId; }, fx, cpu, sound, touch, on: R.on, autopilot: () => { if (sim) sim.player.driver = autoDriver(); }, freeze: (on) => { frozen = on; }, view: (fn) => { view = fn; }, cam, teleport, pack, quality, full, get sim() { return sim; }, get c() { return sim?.player.c; }, P, world, stepper, start, toMenu, run, renderer, scene, camera, circuit, scenery: scenery.counts };
 // prepare everything the first race needs while the loading screen is up, so nothing is built or compiled mid race:
 // the racing line and speed plan, every shader (rivals, ghost, nitro flames, effects shown for a moment), every texture
 prepareRace(world, P);
@@ -315,17 +432,19 @@ sound.prepare();
 	for (const o of culled) o.frustumCulled = true;
 	for (const o of hidden) o.visible = false;
 }
-if (freeAt !== null) start('free'); else toMenu();
+if (freeAt !== null) start('free'); else if (query.has('portal')) openMeet('', cleanCode(query.get('portal'))); else toMenu();
+account.load().catch(() => {}).then(() => { if (view0 === 'title') toMenu(); }); // points may have changed on another device
 renderer.setAnimationLoop((now) => {
 	const t0 = performance.now();
 	const dt = Math.min(.1, Math.max(.001, (now - last)/1000)); last = now;
 	const p = pad.poll();
 	if (p.values && p.changed && (!kb.held() || p.values.throttle || p.values.brake || p.values.steer)) { stopAuto(); stepper.push(now, (inp) => Object.assign(inp, p.values)); }
-	if (screens.open && p.pressed.length) { if (screens.pad(p.pressed) || (p.pressed.includes(9) && paused)) { if (sim && paused) pause(false); else if (!sim || sim.done) toMenu(); } }
+	if (screens.open && p.pressed.length) { if (screens.pad(p.pressed) || (p.pressed.includes(9) && paused)) { if (sim && (paused || (sim.net && !sim.done))) pause(false); else if (!sim || sim.done) home(); } }
 	else if (p.pressed.includes(9)) pause();
 	else if (p.pressed.includes(3) && sim && !paused) nextCamera();
 	let steps = 0;
-	if (sim && !paused && !shot && !frozen) steps = stepper.advance(now); else stepper.resync(now);
+	if (sim?.net) net.tick(); // may end the race: the host is gone
+	if (sim && !(sim.net && net.early) && !paused && !shot && !frozen) steps = stepper.advance(now); else stepper.resync(now);
 	const t1 = performance.now();
 	const a = shot ? 1 : stepper.alpha;
 	const still = paused || frozen; // nothing on screen moves: paused, or frozen for a picture
@@ -345,7 +464,8 @@ renderer.setAnimationLoop((now) => {
 		const me = looks.find((l) => l.sim.player);
 		cam.update(me.r, P, frozen ? 0 : dt, frameSnap); frameSnap = false;
 		if (view) view(camera, me.r, world.road); // a fixed camera for before and after pictures
-		fx.update(looks.map((l) => ({ c: l.sim.c, car: l.car, player: l.sim.player })), paused || shot || frozen ? 0 : dt);
+		fx.update(looks.filter((l) => !l.sim.gone).map((l) => ({ c: l.sim.c, car: l.car, player: l.sim.player })), paused || shot || frozen ? 0 : dt);
+		if (sim.net) nameTags.update(looks.filter((l) => l.sim.remote && l.sim.human && !l.sim.gone).map((l) => ({ key: l.sim.number, name: l.sim.name, at: l.r })), camera, innerWidth, innerHeight);
 		itemLook.update(sim.items, sim.player, still ? 0 : dt);
 		if (!paused && !frozen) sound.update(sim.player.c, stepper.input, sim, dt);
 		sound.hush(paused || shot);
@@ -363,9 +483,9 @@ renderer.setAnimationLoop((now) => {
 		const pose = sim.mode === 'trial' && sim.state === 'racing' && sim.player.finish === null ? sim.ghostAt(sim.raceT - sim.player.lapStart) : null;
 		ghostLook.visible = !!pose;
 		if (pose) { ghostLook.position.set(pose.x, pose.y, pose.z); ghostLook.rotation.set(0, -pose.th, 0, 'YXZ'); }
-		if (doneAt !== null && performance.now() - doneAt > 1200 && !screens.open) {
+		if (doneAt !== null && performance.now() - doneAt > 1200 && view0 === 'race' && (sim.net || !screens.open)) {
 			hud.show(false); raceHud.show(false); itemHud.show(false);
-			screens.results(sim, { onAgain: () => start(), onMenu: toMenu, best: freshBest ? `New best lap: ${clock(sim.player.best)}` : null });
+			showResults();
 		}
 	} else {
 		// behind the title: the camera circles slowly round the parked car

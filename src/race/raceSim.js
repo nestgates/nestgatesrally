@@ -38,8 +38,10 @@ function linesFor(world, P) {
 // options: { mode: 'race' | 'trial', difficulty, laps, seed, playerDriver (for tests), ghost: best lap samples }
 // weapons: pickups, missiles and mines (race/items.js). playerP: the player's own tuning, for the car they chose;
 // playerKeep: added to the share of speed that car keeps when it is hit
+// net: an online race (src/net). { entrants: [{ name, number, human, color, character }], me: index, host, goAt, tell(msg) }.
+// Every computer drives its own car (the host also the computer rivals); the others' cars are `remote` and follow what arrives
 // freeAt: free driving from that metre, no lights and no end (screenshots, ?s= and ?auto)
-export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', laps = 3, seed = 1, playerDriver = null, ghost = null, playerName = 'You', freeAt = null, weapons = false, playerP = P, playerKeep = 0 } = {}) {
+export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', laps = 3, seed = 1, playerDriver = null, ghost = null, playerName = 'You', freeAt = null, weapons = false, playerP = P, playerKeep = 0, net = null } = {}) {
 	const { road } = world, L = road.length, rnd = random(seed), D = DIFFICULTY[difficulty] ?? DIFFICULTY.normal;
 	const { line, profile } = linesFor(world, P);
 	// the grid: two by two behind the line, the player at the back on the right
@@ -52,20 +54,26 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 			slipT: 0, slipping: false, near: {}, lastProgress: 0, stuckT: 0, react: 0, pressedAt: null, heldEarly: false, slowT: 0, contactT: {}, place: 0 };
 		cars.push(car); return car;
 	};
-	if (mode === 'race') RIVALS.forEach((r, i) => {
-		const car = add({ ...r, player: false }, slots[i]);
+	const computer = (r, i, slot, more) => {
+		const car = add({ ...r, player: false, ...more }, slot);
 		car.driver = createRival(world, line, profile, P, { skill: D.skill[i], drift: D.drift[i], nitro: D.nitro[i], errors: D.errors[i], seed: seed*31 + i*7 + 1 });
 		car.react = D.react[0] + rnd()*(D.react[1] - D.react[0]);
+		return car;
+	};
+	if (net) net.entrants.forEach((e, i) => {
+		if (e.human) add({ ...e, player: i === net.me, remote: i !== net.me, ...(i === net.me ? { P: playerP, keep: playerKeep, driver: playerDriver } : {}) }, slots[i]);
+		else computer(e, max(0, RIVALS.findIndex((r) => r.number === e.number)), slots[i], { remote: !net.host });
 	});
-	const player = add({ name: playerName, number: 1, player: true, human: true, P: playerP, keep: playerKeep, driver: playerDriver }, freeAt !== null ? [freeAt, 0] : mode === 'race' ? slots[3] : [START_METRE - 8, 0]);
+	else if (mode === 'race') RIVALS.forEach((r, i) => computer(r, i, slots[i]));
+	const player = net ? cars[net.me] : add({ name: playerName, number: 1, player: true, human: true, P: playerP, keep: playerKeep, driver: playerDriver }, freeAt !== null ? [freeAt, 0] : mode === 'race' ? slots[3] : [START_METRE - 8, 0]);
 	if (freeAt !== null) { player.c.v = 40/3.6; laps = 1e9; }
 	const sim = {
 		mode, difficulty, laps, cars, player, line, profile, events: [], t: 0, raceT: 0,
-		state: freeAt !== null ? 'racing' : 'countdown', lights: 0, goAt: 5*LIGHT_GAP + .5 + rnd()*1.0, finishedAt: null, done: false,
-		ghost, ghostSamples: [], record: [], recordNext: 0, catchUp: D.catchUp && mode === 'race',
+		state: freeAt !== null ? 'racing' : 'countdown', lights: 0, goAt: net?.goAt ?? 5*LIGHT_GAP + .5 + rnd()*1.0, net, finishedAt: null, done: false,
+		ghost, ghostSamples: [], record: [], recordNext: 0, catchUp: D.catchUp && mode === 'race' && !net, // online there is no single player to keep the race close for
 	};
 	const emit = (type, car, more) => sim.events.push({ type, car, ...more });
-	const items = weapons ? createItems(world, cars, emit, { seed, difficulty, line, P }) : null;
+	const items = weapons ? createItems(world, cars, emit, { seed, difficulty, line, P, tell: net?.tell }) : null;
 	sim.items = items;
 	[...cars].sort((p, q) => q.dist - p.dist).forEach((car, i) => { car.place = i + 1; }); // grid order until the lights go out
 
@@ -82,7 +90,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 				emit('lap', car, { time, lap: car.lap, best: car.best === time });
 				if (clean && mode === 'race' && car.lap < laps) { car.c.bar = min(1, car.c.bar + CLEAN_LAP); emit('cleanLap', car); }
 				if (car.player) lapDone(time);
-				if (car.lap >= laps && car.finish === null) { car.finish = sim.raceT; emit('finish', car, { place: cars.filter((q) => q.finish !== null).length }); }
+				if (car.lap >= laps && car.finish === null) { car.finish = sim.raceT; emit('finish', car, { place: cars.filter((q) => q.finish !== null).length }); net?.tell({ k: 'f', i: cars.indexOf(car), t: car.finish, best: car.best, laps: car.lapTimes }); }
 			} else car.nextCp++;
 		}
 	};
@@ -102,6 +110,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 	const collide = () => {
 		for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
 			const A = cars[i], B = cars[j], a = A.c, b = B.c;
+			if (A.gone || B.gone || (A.remote && B.remote)) continue;
 			if (abs(a.x - b.x) > 6 || abs(a.z - b.z) > 6) continue;
 			let nx = 0, nz = 0, deep = 0;
 			for (const oa of CIRCLES) for (const ob of CIRCLES) {
@@ -111,16 +120,17 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 			}
 			if (deep <= 0) continue;
 			const k = hypot(nx, nz) || 1; nx /= k; nz /= k;
-			a.x += nx*deep/2; a.z += nz*deep/2; b.x -= nx*deep/2; b.z -= nz*deep/2;
+			// a remote car is moved by its own computer, which sees the same contact
+			if (!A.remote) { a.x += nx*deep/2; a.z += nz*deep/2; } if (!B.remote) { b.x -= nx*deep/2; b.z -= nz*deep/2; }
 			const vax = cos(a.thM)*a.v, vaz = sin(a.thM)*a.v, vbx = cos(b.thM)*b.v, vbz = sin(b.thM)*b.v;
 			const rel = (vax - vbx)*nx + (vaz - vbz)*nz;
 			const key = j, was = A.contactT[key] ?? -1e9;
 			if (rel < 0) {
 				const jn = -1.2*rel/2; // equal cars, a soft bounce
-				setVel(a, vax + nx*jn, vaz + nz*jn, jn); setVel(b, vbx - nx*jn, vbz - nz*jn, jn);
+				if (!A.remote) setVel(a, vax + nx*jn, vaz + nz*jn, jn); if (!B.remote) setVel(b, vbx - nx*jn, vbz - nz*jn, jn);
 				// the car that leans in pays: it loses more speed than the one it pushes, so barging is never quicker
-				const aIn = -(vax*nx + vaz*nz), bIn = vbx*nx + vbz*nz, pusher = aIn > bIn ? a : b, push = max(aIn, bIn);
-				if (push > .2) pusher.v *= 1 - min(.05, .02*push);
+				const aIn = -(vax*nx + vaz*nz), bIn = vbx*nx + vbz*nz, pusher = aIn > bIn ? A : B, push = max(aIn, bIn);
+				if (push > .2 && !pusher.remote) pusher.c.v *= 1 - min(.05, .02*push);
 				if (sim.t - was > .5) { emit('carHit', A, { other: B, strength: -rel }); }
 			}
 			A.contactT[key] = sim.t;
@@ -144,8 +154,43 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		return 1;
 	};
 
+	// online: what the others need to know about the cars driven here, and the same from them. Numbers only, rounded
+	const R3 = (v) => Math.round(v*1000)/1000;
+	sim.snapshot = () => cars.flatMap((car, i) => { const c = car.c; return car.remote ? [] : [[i, R3(c.x), R3(c.z), R3(c.thN), R3(c.thM), R3(c.v), R3(c.pathRate), (c.drifting ? 1 : 0) + (c.burning ? 2 : 0) + (c.contact ? 4 : 0) + (c.wallSlowing ? 8 : 0) + (car.finish !== null ? 16 : 0), R3(c.power), R3(car.dist), car.lap, R3(c.steer)]]; });
+	sim.hear = (t, list) => {
+		for (const q of Array.isArray(list) ? list : []) {
+			const car = cars[q?.[0]]; if (!car?.remote || !q.every((v) => Number.isFinite(v)) || (car.heard && t <= car.heard.t)) continue;
+			car.heard = { t, x: q[1], z: q[2], thN: q[3], thM: q[4], v: q[5], pathRate: q[6], flags: q[7], power: q[8], dist: q[9], steer: q[11], at: sim.t }; car.lap = q[10];
+		}
+	};
+	// a remote car: carried on from the last news along the same curve, and drawn smoothly towards it
+	const follow = (car, dt) => {
+		const q = car.heard, c = car.c; if (!q) return;
+		const age = clamp(sim.raceT - q.t, 0, .6), mid = q.thM + q.pathRate*age/2, x = q.x + cos(mid)*q.v*age, z = q.z + sin(mid)*q.v*age;
+		const silent = sim.raceT - q.t > .6, v = silent ? 0 : q.v;
+		c.accel = (q.v - c.v)/max(dt, .05); c.x += cos(c.thM)*v*dt; c.z += sin(c.thM)*v*dt;
+		const far = hypot(x - c.x, z - c.z) > 12, k = far ? 1 : 1 - Math.exp(-dt*9);
+		c.x += (x - c.x)*k; c.z += (z - c.z)*k;
+		c.thM = wrapAngle(c.thM + wrapAngle(q.thM + q.pathRate*age - c.thM)*k); c.thN = wrapAngle(c.thN + wrapAngle(q.thN + q.pathRate*age - c.thN)*k);
+		c.v = v; c.pathRate = q.pathRate; c.steer = q.steer; c.drifting = !!(q.flags & 1); c.burning = !!(q.flags & 2); c.contact = !!(q.flags & 4); c.wallSlowing = !!(q.flags & 8); c.power = q.power;
+		const loc = road.locate(c.x, c.z, far ? q.dist + START_METRE : c.s); c.s = loc.s; c.d = loc.d; c.y = road.height(c.s);
+		const sf = world.surf.sample(c.s, c.d, c.x, c.z); c.surface = sf.name; c.grip = sf.grip; c.t += dt;
+		car.dist = q.dist + q.v*age;
+	};
+	// a message that must not be lost: a finish, somebody gone, the end, or something about a weapon
+	sim.receive = (m) => {
+		const car = cars[m?.i];
+		if (m.k === 'f' && car?.remote && car.finish === null) { car.finish = m.t; car.best = m.best; car.lapTimes = m.laps ?? []; car.lap = laps; emit('finish', car, {}); }
+		else if (m.k === 'gone' && car?.remote && !car.gone) { car.gone = true; emit('gone', car); }
+		else if (m.k === 'done' && !net?.host && !sim.done) { sim.rows = m.rows; sim.done = true; emit('done'); }
+		else items?.receive(m);
+	};
+	// elapsed: seconds on the clock all players share since this race began. A slow computer never falls behind it
+	sim.sync = (elapsed) => { if (sim.state === 'countdown') sim.t = max(sim.t, min(elapsed, sim.goAt)); else sim.raceT = max(sim.raceT, elapsed - sim.goAt); };
+
 	sim.step = (dt, playerInput = {}) => {
 		sim.t += dt; sim.events.length = 0;
+		if (sim.waiting?.length) for (const m of sim.waiting.splice(0)) sim.receive(m); // what arrived since the last step, so its events are seen
 		if (sim.state === 'countdown') {
 			const lit = min(5, floor(sim.t/LIGHT_GAP));
 			if (lit !== sim.lights) { sim.lights = lit; emit('light', null, { lights: lit }); }
@@ -157,11 +202,12 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		sim.raceT += dt;
 		for (const car of cars) {
 			const { c } = car, sWas = c.s;
+			if (car.remote) { if (!car.gone) follow(car, dt); continue; }
 			let input;
 			if (car.player && !(car.finish !== null && sim.mode === 'race')) input = player.driver ? player.driver(c, { dt }) : playerInput;
 			else {
 				car.driver ??= createRival(world, line, profile, P, { skill: .86, drift: .4, nitro: .3, errors: 0, seed: 99 }); // the player's car after the finish
-				const others = cars.filter((o) => o !== car).map((o) => o.c);
+				const others = cars.filter((o) => o !== car && !o.gone).map((o) => o.c);
 				input = sim.raceT < car.react && !car.player ? { analog: true } : car.driver(c, { dt, others, catchUp: catchUpFor(car), bias: items ? items.bias(car, dt) : 0 });
 			}
 			// the start: pressed in time is a perfect start, held too early spins the wheels. Free driving has no start
@@ -188,8 +234,9 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		// slipstream and near misses between cars
 		for (const A of cars) {
 			const a = A.c; let behind = false;
+			if (A.remote) continue;
 			for (const B of cars) {
-				if (A === B) continue;
+				if (A === B || B.gone) continue;
 				const b = B.c; let ds = b.s - a.s; if (ds > L/2) ds -= L; if (ds < -L/2) ds += L;
 				const dd = abs(b.d - a.d);
 				if (ds > 4 && ds < 30 && dd < 2 && a.v > 70*KMH) behind = true;
@@ -207,7 +254,7 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 			A.slipping = slip;
 		}
 		// positions: finished cars by time, the rest by distance
-		const order = [...cars].sort((p, q) => (p.finish ?? 1e9) - (q.finish ?? 1e9) || q.dist - p.dist);
+		const order = [...cars].sort((p, q) => (p.finish ?? (p.gone ? 2e9 : 1e9)) - (q.finish ?? (q.gone ? 2e9 : 1e9)) || q.dist - p.dist);
 		order.forEach((car, i) => { car.place = i + 1; });
 		// the ghost
 		if (mode === 'trial' && player.lap < laps) {
@@ -216,12 +263,15 @@ export function createRaceSim(world, P, { mode = 'race', difficulty = 'normal', 
 		}
 		// the end: everyone home, or 20 s after the player
 		if (player.finish !== null && sim.finishedAt === null) { sim.finishedAt = sim.raceT; emit('playerFinish', player, { place: player.place }); }
-		if (sim.finishedAt !== null && !sim.done && (cars.every((q) => q.finish !== null) || sim.raceT - sim.finishedAt > 20)) { sim.done = true; emit('done'); }
+		if (net) { // the host ends it: everyone home or gone, or 45 s after the first person
+			const home = cars.filter((q) => q.human && q.finish !== null).map((q) => q.finish);
+			if (net.host && !sim.done && (cars.every((q) => q.finish !== null || q.gone) || (home.length && sim.raceT - min(...home) > 45))) { sim.rows = sim.results(); sim.done = true; emit('done'); net.tell({ k: 'done', rows: sim.rows }); }
+		} else if (sim.finishedAt !== null && !sim.done && (cars.every((q) => q.finish !== null) || sim.raceT - sim.finishedAt > 20)) { sim.done = true; emit('done'); }
 	};
 	// results: unfinished cars get a time from their pace so far
-	sim.results = () => [...cars].map((car) => {
-		const total = car.finish ?? (car.dist > 0 ? sim.raceT*(laps*L)/car.dist : null);
-		return { name: car.name, number: car.number, player: car.player, time: total, estimated: car.finish === null, best: car.best, laps: car.lapTimes.slice() };
+	sim.results = () => sim.rows ? sim.rows.map((r) => ({ ...r, player: r.number === player.number })) : [...cars].map((car) => {
+		const total = car.gone ? null : car.finish ?? (car.dist > 0 ? sim.raceT*(laps*L)/car.dist : null);
+		return { name: car.name, number: car.number, player: car.player, time: total, estimated: car.finish === null, human: !!car.human, best: car.best, laps: car.lapTimes.slice() };
 	}).sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9)).map((r, i) => ({ ...r, place: i + 1 }));
 	return sim;
 }

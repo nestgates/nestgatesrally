@@ -17,9 +17,12 @@ export const valuesOf = (down) => {
 // onChange(timeMs, values) for every change that matters to the driving. onKey(e) for the other keys
 export function keyboard(onChange, { onKey } = {}) {
 	const down = new Set();
+	// typing a name or a code is not driving
+	const typing = (e) => e.target?.tagName === 'INPUT' && e.target.type !== 'range';
 	const handle = (e, isDown) => {
+		if (isDown && e.code !== 'Escape' && typing(e)) return;
 		if (!MAP[e.code]) { if (isDown && !e.repeat) onKey?.(e); return; }
-		e.preventDefault();
+		if (!typing(e)) e.preventDefault();
 		if (isDown === down.has(e.code)) return; // key repeat
 		isDown ? down.add(e.code) : down.delete(e.code);
 		onChange(e.timeStamp, valuesOf(down));

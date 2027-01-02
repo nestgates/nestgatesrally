@@ -5,6 +5,8 @@ export function createStepper({ dt = 1/120, maxSteps = 12, step, input = {} }) {
 	const queue = []; // { real: ms timestamp, apply(input) }. Kept in real time: when a stall drops time, waiting events move with it
 	return {
 		dt, input,
+		// the most steps in one picture. Online it is higher: the race does not wait for a slow computer, so its car catches up
+		get most() { return maxSteps; }, set most(n) { maxSteps = n; },
 		get time() { return simTime; },
 		get alpha() { return alpha; },
 		// realMs: the event's timestamp, on the same clock as advance()

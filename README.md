@@ -1,6 +1,6 @@
 # NEST Gates Rally
 
-An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), through a Rwandan landscape: city start, hill climb, red dirt tea fields, a roadside village, a eucalyptus run, a tunnel and the final bends, on a 24 m road with four lanes. Drift to earn nitro, burn it to pass. Three rivals on Easy, Normal or Hard, or a time trial against your own ghost. Six cars to choose from, all free, and races with or without weapons.
+An arcade rally game for the browser. One circuit, Thousand Hills (1752 m), through a Rwandan landscape: city start, hill climb, red dirt tea fields, a roadside village, a eucalyptus run, a tunnel and the final bends, on a 24 m road with four lanes. Drift to earn nitro, burn it to pass. Three rivals on Easy, Normal or Hard, or a time trial against your own ghost. Six cars to choose from, all free, and races with or without weapons. Up to four people race online, and points earned in races gear up the cars.
 
 ## Play
 
@@ -42,6 +42,39 @@ On or Off on the title. Everyone starts with one missile; rows of pickups on the
 
 The controls are shown once before the first race, and again under Controls on the title.
 
+## Racing online
+
+1. Race online on the title. One player types a code (or leaves it empty for a made up one) and chooses **Open a portal**. Copy link gives an address that opens the game with the code filled in.
+2. The others type the same code and choose **Find this portal**. They can start searching first.
+3. The host sets the laps (1, 2, 3, 5 or 10), computer rivals In or Out and how well they drive, and weapons On or Off, then starts the race. Everyone chooses their own car.
+4. Whoever arrives while a race is on, or when all four places are taken, is on the waiting list and gets in when the race ends or a place comes free.
+
+The race ends when everyone is home, or 45 s after the first person. An online race cannot be paused. If the host leaves, the portal closes.
+
+The cars' positions go straight from computer to computer (WebRTC); the server only introduces them. Where two networks refuse that, the race goes through the server, a little less smoothly. The free server passes on about 100 messages a second in all, which is one full race of four that way, not two.
+
+## Account and points
+
+Log in on the title makes an account with a name, an email and a password, or logs in to one. A device stays logged in until you log out. Racing works without an account; points need one.
+
+| Points for a 3 lap race with four cars | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| Easy | 60 | 42 | 30 | 21 |
+| Normal | 100 | 70 | 50 | 35 |
+| Hard | 160 | 112 | 80 | 56 |
+| Online against people | 150 | 105 | 75 | 53 |
+
+Other lengths count by their laps, fewer cars give a little less, and a day gives 5000 at most. Under Car, **Gear up this car** has four parts with five levels: 100 points for the first level, 200 for the second, up to 500 for the fifth. A car with everything laps about a second faster and loses less when it is hit.
+
+## The server
+
+Supabase project NEST Gates Rally, free plan. `supabase/` holds what is on it: the tables and rules, and the sign up function. The address and the public key in `src/net/server.js` are meant to be public; the rules on the server let a player read only their own row, and change nothing except through two functions that check the request.
+
+* Nobody checks that an email address is really the player's, and a forgotten password cannot be reset. Both need a service that sends email.
+* Results come from the player's own computer, so somebody who can program can make them up. The server limits it: a lap counts as at least 28 s, races cannot be reported faster than they could be driven, and a day has a most.
+* A portal has no password but its code: anyone who guesses the code can join, or disturb it.
+* A free Supabase project is paused after about a week without use, and then has to be resumed on its dashboard.
+
 ## Settings
 
 Master, Engine, Effects and Music volume; quality Low, Medium or High (the game restarts with the new level); reduced motion (no camera shake, speed blur or streaks); steering help; touch corner speed; clearing best times (hold the button). On the very first start the game measures a few seconds of frames and picks Low if Medium is too slow on that computer.
@@ -55,6 +88,8 @@ The built game in `dist` uses relative addresses only, so the whole folder can b
 ## Checks
 
 * `npm test`: driving and race rules (Vitest).
+* `tests/netRace.test.js`: whole online races between simulated computers with delay, lost messages and clocks that differ.
+* `?room=tabs` in the address: portals between tabs of one browser, without the server (used by the browser checks).
 * `npm run check`: tests, file names, build, browser checks with screenshots in `shots/` (Playwright, software drawing), then whole races in the built game from `dist`.
 * `npm run dist`: only the built game check (run `npm run build` first).
 * `?width=28` (or 14, 24) in the address: another road width to compare; everything beside the road follows it.

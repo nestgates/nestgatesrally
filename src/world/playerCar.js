@@ -101,7 +101,7 @@ export function buildPlayerCar(race, { detail = .035, logos = null, id = 'hatch'
 		car: holder, flames,
 		get id() { return Object.keys(bodies).find((k) => bodies[k] === current); },
 		get body() { return current; },
-		set env(e) { env = e; }, // what the paint reflects, for bodies built later
+		get env() { return env; }, set env(e) { env = e; }, // what the paint reflects, for bodies built later
 		use(next) {
 			if (!LOOKS[next]) next = 'hatch';
 			if (!bodies[next]) { const body = bodies[next] = buildBody(next, { detail, logos }); race.add(body); holder.add(body); if (env) reflectStill(body, env); }
@@ -124,7 +124,7 @@ export function circuitReflections(renderer, scene, cars, at, size = 128) {
 }
 // the circuit is darker below the horizon than open sky, so the light the paint gets from all round (not its
 // reflections) is lifted back to what the soft sky gave: the white stays white
-function reflectStill(car, env) {
+export function reflectStill(car, env) {
 	const m = car.skin?.material; if (!m) return;
 	const old = m.onBeforeCompile, key = m.customProgramCacheKey();
 	m.onBeforeCompile = (s, r) => { old.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n\tiblIrradiance *= 1.7;'); };

@@ -38,8 +38,10 @@ export const WEAPON_SKILL = {
 	hard: { wait: [.6, 2.2], dodge: .35, see: .9, hunt: 1 },
 };
 
+// tell(msg): an online race. What happens to a car is decided by the computer that drives it, so a dodge is judged by what its
+// driver saw; the others are told and only show it. `remote`: a car driven on another computer
 // cars: the race's cars ({ c, player, finish, number, ... }). emit(type, car, more): the race's events
-export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal', line = null, P } = {}) {
+export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal', line = null, P, tell = null } = {}) {
 	const { road, surf, layout } = world, L = road.length, I = ITEMS, K = WEAPON_SKILL[difficulty] ?? WEAPON_SKILL.normal;
 	const rnd = random(seed*17 + 5), between = ([a, b]) => a + rnd()*(b - a);
 	const lane = layout?.lane ?? 6, edge = surf.barrier - 1.2;
@@ -49,13 +51,14 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 	}));
 	const api = { boxes, missiles: [], mines: [], t: 0, rules: I };
 	const armed = () => api.t > I.armAfter;
-	let nextId = 1, lastAtPlayer = -1e9;
+	let nextId = 1;
+	const newId = (car) => tell ? `${cars.indexOf(car)}_${nextId++}` : nextId++, at = (car) => cars.indexOf(car);
 	const gap = (from, to) => { let ds = to - from; if (ds > L/2) ds -= L; if (ds < -L/2) ds += L; return ds; };
 	for (const car of cars) Object.assign(car, {
 		missiles: I.start, mines: 0, lock: null, lockT: 0, locked: false, stunT: 0, shieldT: 0, struck: 0, hitAt: -1e9, pressM: false, pressN: false,
 		ai: { bias: 0, missileWait: between(K.wait), mineWait: between(K.wait), dodgeT: 0, dodgeIn: -1, dodgeSide: 0, seen: new Map() },
 	});
-	const out = (car) => car.finish !== null; // a car that has finished neither shoots nor can be shot
+	const out = (car) => car.finish !== null || !!car.gone; // a car that has finished neither shoots nor can be shot
 
 	const hurt = (car, keep, stun) => {
 		if (car.shieldT > 0 || out(car)) { emit('shielded', car); return false; }
@@ -77,22 +80,31 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 	const fireMissile = (car) => {
 		if (car.missiles <= 0) { emit('empty', car, { kind: 'missile' }); return false; }
 		if (!car.locked) { emit('noLock', car); return false; } // the missile is kept
-		const { c } = car; car.missiles--;
-		const m = { id: nextId++, owner: car, target: car.lock, s: c.s, d: c.d, v: max(c.v, 0) + 25, age: 0, open: false, lost: false, turn0: 0, swung: 0, drifting: false, vd: 0, tti: 9, x: c.x, y: c.y + .8, z: c.z, th: c.thN };
-		api.missiles.push(m);
-		if (car.lock.player) lastAtPlayer = api.t;
-		emit('missileFire', car, { missile: m, target: car.lock });
+		car.missiles--;
+		const m = launch(newId(car), car, car.lock);
+		tell?.({ k: 'm', id: m.id, o: at(car), t: at(car.lock) });
 		return true;
+	};
+	const launch = (id, car, target) => {
+		const { c } = car, m = { id, owner: car, target, s: c.s, d: c.d, v: max(c.v, 0) + 25, age: 0, open: false, lost: false, turn0: 0, swung: 0, drifting: false, vd: 0, tti: 9, x: c.x, y: c.y + .8, z: c.z, th: c.thN };
+		api.missiles.push(m);
+		target.shotAt = api.t;
+		emit('missileFire', car, { missile: m, target });
+		return m;
 	};
 	const fireMine = (car) => {
 		if (car.mines <= 0) { emit('empty', car, { kind: 'mine' }); return false; }
 		if (!armed()) return false;
 		const { c } = car; car.mines--;
-		const q = { id: nextId++, owner: car, x: c.x + cos(c.thN)*2.4, z: c.z + sin(c.thN)*2.4, s: c.s, d: c.d, th: c.thN, v: max(c.v, 0) + I.mineSpeed, age: 0, flying: true, y: c.y + .6 };
-		api.mines.push(q);
+		const q = lay({ id: newId(car), owner: car, x: c.x + cos(c.thN)*2.4, z: c.z + sin(c.thN)*2.4, s: c.s, d: c.d, th: c.thN, v: max(c.v, 0) + I.mineSpeed, age: 0, flying: true, y: c.y + .6 });
+		tell?.({ k: 'n', id: q.id, o: at(car), x: q.x, z: q.z, s: q.s, d: q.d, th: q.th, v: q.v });
+		return true;
+	};
+	const lay = (q) => {
+		const car = q.owner; api.mines.push(q);
 		const mine = api.mines.filter((k) => k.owner === car); if (mine.length > I.minesOut) api.mines.splice(api.mines.indexOf(mine[0]), 1);
 		emit('mineFire', car, { mine: q });
-		return true;
+		return q;
 	};
 
 	// before the car is driven: the fire keys (each press fires once), a struck car rolls, and the rivals' own choices.
@@ -119,7 +131,7 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 		const { c, ai } = car;
 		if (car.locked) {
 			ai.missileWait -= dt;
-			const tooSoon = car.lock.player && api.t - lastAtPlayer < I.playerGrace, already = api.missiles.some((m) => m.target === car.lock) || car.lock.shieldT > 0;
+			const tooSoon = car.lock.human && api.t - (car.lock.shotAt ?? -1e9) < I.playerGrace, already = api.missiles.some((m) => m.target === car.lock) || car.lock.shieldT > 0;
 			if (ai.missileWait <= 0 && !tooSoon && !already) { fireMissile(car); ai.missileWait = between(K.wait); }
 		}
 		if (car.mines > 0) {
@@ -172,10 +184,10 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 		for (const b of boxes) {
 			if (b.away > 0) { b.away -= dt; continue; }
 			for (const car of cars) {
-				if (out(car) || abs(car.c.d - b.d) > I.reach || abs(gap(car.c.s, b.s)) > 1.6) continue;
+				if (car.remote || out(car) || abs(car.c.d - b.d) > I.reach || abs(gap(car.c.s, b.s)) > 1.6) continue;
 				if (b.kind === 'nitro') { if (car.c.bar >= .999) continue; car.c.bar = min(1, car.c.bar + I.nitro); }
 				else { if (car[b.kind + 's'] >= I.carry) continue; car[b.kind + 's']++; }
-				b.away = I.respawn; emit('pickup', car, { kind: b.kind, box: b }); break;
+				b.away = I.respawn; emit('pickup', car, { kind: b.kind, box: b }); tell?.({ k: 'b', i: at(car), b: boxes.indexOf(b) }); break;
 			}
 		}
 		for (const m of api.missiles) {
@@ -188,11 +200,11 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 			if (!m.open && m.tti < I.dodgeOpen) {
 				m.open = true; m.turn0 = c.v*c.pathRate; m.swung = 0; m.drifting = c.drifting;
 				emit('dodgeNow', t, { missile: m });
-				if (!t.human && rnd() < K.dodge) { t.ai.dodgeIn = .05 + rnd()*.2; t.ai.dodgeSide = abs(c.d) > 5 ? -sign(c.d) : rnd() < .5 ? -1 : 1; }
+				if (!t.human && !t.remote && rnd() < K.dodge) { t.ai.dodgeIn = .05 + rnd()*.2; t.ai.dodgeSide = abs(c.d) > 5 ? -sign(c.d) : rnd() < .5 ? -1 : 1; }
 			}
 			if (!c.drifting) m.drifting = false;
 			if (m.open) m.swung += (c.v*c.pathRate - m.turn0)*dt; // how much its turning has changed since, as sideways speed
-			if (m.open && !m.lost && m.tti > I.dodgeShut && broke(t, m)) { m.lost = true; m.vd = -sign(m.swung || c.side)*4; emit('lockBroken', t, { missile: m }); }
+			if (!t.remote && m.open && !m.lost && m.tti > I.dodgeShut && broke(t, m)) { m.lost = true; m.vd = -sign(m.swung || c.side)*4; emit('lockBroken', t, { missile: m }); tell?.({ k: 'l', id: m.id, vd: m.vd }); }
 			if (m.lost) m.d = clamp(m.d + m.vd*dt, -edge, edge); // it flies on past the car, on the side the car left
 			else { const side = m.open ? 60 : I.missileSide; m.d += clamp(c.d - m.d, -side*dt, side*dt); }
 			m.s = road.wrapS(m.s + v*dt);
@@ -200,10 +212,13 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 			m.th = road.heading(m.s) + atan2((m.d - dWas)/dt, max(m.v, 1)); m.x = x; m.z = z;
 			m.y = y + .7 + 1.1*Math.exp(-(((m.age - .35)/.3)**2)) + (m.tti > .5 ? .5 : m.tti); // over the cars between, down at the end
 			if (out(t) || m.age > I.missileLife) { m.dead = true; emit('missileGone', m.owner, { missile: m }); continue; }
+			if (t.remote) { if (gap(m.s, c.s) <= 1.5) { m.wait = (m.wait ?? 0) + dt; if (m.wait > 1.5) m.dead = true; if (!m.lost) m.s = road.wrapS(c.s - 1.5); } continue; } // its own computer says how it ends
 			if (gap(m.s, c.s) <= 1.5) { // it has reached the car, or the place where it thought the car would be
 				m.dead = true;
-				if (!m.lost) { if (hurt(t, I.missileKeep, I.missileStun)) emit('missileHit', t, { missile: m, by: m.owner }); }
+				let hit = false;
+				if (!m.lost) { if (hit = hurt(t, I.missileKeep, I.missileStun)) emit('missileHit', t, { missile: m, by: m.owner }); }
 				else { c.bar = min(1, c.bar + I.dodgeBonus); emit('missileDodged', t, { missile: m, by: m.owner }); }
+				tell?.({ k: 'e', id: m.id, i: at(t), o: at(m.owner), hit, dodged: m.lost });
 			}
 		}
 		if (api.missiles.some((m) => m.dead)) api.missiles = api.missiles.filter((m) => !m.dead);
@@ -216,11 +231,22 @@ export function createItems(world, cars, emit, { seed = 1, difficulty = 'normal'
 				if (abs(q.d) > edge || k >= 1) { q.flying = false; q.d = clamp(q.d, -edge, edge); const [x, y, z] = road.at(q.s, q.d); q.x = x; q.y = y; q.z = z; q.landed = q.age; emit('mineLands', q.owner, { mine: q }); }
 			} else if (q.age > I.mineLife) { q.dead = true; continue; }
 			for (const car of cars) { // never its owner: you can drive past your own mine, and it lies there for the others
-				if (car === q.owner || out(car) || abs(car.c.x - q.x) > 5 || abs(car.c.z - q.z) > 5 || closest(car.c, q.x, q.z) > I.mineReach) continue;
-				q.dead = true; if (hurt(car, I.mineKeep, I.mineStun)) emit('mineHit', car, { mine: q, by: q.owner, direct: q.flying }); break;
+				if (car === q.owner || car.remote || out(car) || abs(car.c.x - q.x) > 5 || abs(car.c.z - q.z) > 5 || closest(car.c, q.x, q.z) > I.mineReach) continue;
+				q.dead = true; const hit = hurt(car, I.mineKeep, I.mineStun); if (hit) emit('mineHit', car, { mine: q, by: q.owner, direct: q.flying }); tell?.({ k: 'x', id: q.id, i: at(car), o: at(q.owner), hit }); break;
 			}
 		}
 		if (api.mines.some((q) => q.dead)) api.mines = api.mines.filter((q) => !q.dead);
+	};
+	// online: what another computer says happened to a car it drives
+	const shown = (car) => { car.struck++; car.hitAt = api.t; car.shieldT = I.shield; };
+	api.receive = (m) => {
+		const car = cars[m.i], by = cars[m.o];
+		if (m.k === 'm' && by?.remote && cars[m.t] && cars[m.t] !== by) launch(m.id, by, cars[m.t]);
+		else if (m.k === 'n' && by?.remote && [m.x, m.z, m.s, m.d, m.th, m.v].every(Number.isFinite)) lay({ id: m.id, owner: by, x: m.x, z: m.z, s: m.s, d: m.d, th: m.th, v: m.v, age: 0, flying: true, y: road.height(m.s) + .6 });
+		else if (m.k === 'b' && car?.remote && boxes[m.b]) { boxes[m.b].away = I.respawn; emit('pickup', car, { kind: boxes[m.b].kind, box: boxes[m.b] }); }
+		else if (m.k === 'l') { const q = api.missiles.find((k) => k.id === m.id); if (q?.target.remote && !q.lost) { q.lost = true; q.vd = m.vd; emit('lockBroken', q.target, { missile: q }); } }
+		else if (m.k === 'e' && car?.remote && by) { api.missiles = api.missiles.filter((k) => k.id !== m.id); if (m.hit) { shown(car); emit('missileHit', car, { by }); } else if (m.dodged) emit('missileDodged', car, { by }); }
+		else if (m.k === 'x' && car?.remote && by) { api.mines = api.mines.filter((k) => k.id !== m.id); if (m.hit) { shown(car); emit('mineHit', car, { by }); } }
 	};
 	// the missile nearest to hitting this car, for the warning
 	api.incoming = (car) => { let worst = null; for (const m of api.missiles) if (m.target === car && (!worst || m.tti < worst.tti)) worst = m; return worst; };

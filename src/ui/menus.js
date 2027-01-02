@@ -29,7 +29,7 @@ export function createMenus(screens, { logoUrl }) {
 	};
 
 	return {
-		title({ best, choice, onStart, onSettings, onControls, carName, onGarage, weapons, onWeapons }) {
+		title({ best, choice, onStart, onSettings, onControls, carName, onGarage, weapons, onWeapons, onOnline, player, onAccount }) {
 			screens.show((p) => {
 				p.classList.add('titlePanel');
 				const img = el('img', 'logo', p); img.src = logoUrl; img.alt = 'NEST Gates Rally';
@@ -45,6 +45,9 @@ export function createMenus(screens, { logoUrl }) {
 					b.dataset.mode = key;
 					if (best[key]) el('span', 'best', b, `best lap ${clock(best[key])}`);
 				}
+				const people = el('div', 'row', p);
+				button(people, 'Race online', onOnline).dataset.mode = 'online';
+				const who = button(people, player ? '' : 'Log in', onAccount, 'whoBtn'); who.dataset.mode = 'account'; if (player) { el('span', 'whoName', who, player.name); el('span', 'best', who, `${player.points} points`); }
 				const row = el('div', 'row', p);
 				button(row, 'Settings', onSettings).dataset.mode = 'settings';
 				button(row, 'Controls', onControls).dataset.mode = 'controls';
@@ -53,7 +56,7 @@ export function createMenus(screens, { logoUrl }) {
 			screens.layer.querySelector('button.primary')?.focus();
 		},
 		// the cars: pick one and see it on the grid. Every car is free. pick(id) builds it and shows it
-		garage({ cars, current, pick, onBack }) {
+		garage({ cars, current, pick, onBack, onGear }) {
 			screens.show((p) => {
 				p.classList.add('titlePanel', 'garagePanel');
 				el('h2', '', p, 'Choose your car');
@@ -70,6 +73,7 @@ export function createMenus(screens, { logoUrl }) {
 					b.dataset.car = car.id;
 				}
 				describe(cars.find((c) => c.id === current) ?? cars[0]);
+				button(p, 'Gear up this car', onGear).dataset.mode = 'gear';
 				button(p, 'Done', onBack, 'primary').dataset.mode = 'back';
 			});
 			screens.layer.querySelector(`button[data-car="${current}"]`)?.focus({ preventScroll: true });

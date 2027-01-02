@@ -22,6 +22,16 @@ export function buildRivalCar(race, { color, roof, number }, { detail = .045, lo
 	return { car, flames };
 }
 
+// another player online: the car they chose, in the colour of their number
+export const PAINT = [0xe0ab45, 0x7b5ea7, 0xd9d6cf, 0x2aa7a0];
+export function buildPeerCar(race, { body, number }, { detail = .045, logos = null } = {}) {
+	const color = PAINT[number - 1] ?? PAINT[0], ink = '#' + new T.Color(color).multiplyScalar(.55).getHexString();
+	const car = buildCar({ body, color, roof: 0x1a1a1a, rims: 0xb9bcc2, calipers: 0x2b2b2b, livery: numberLivery(number, ink, logos), detail });
+	race.add(car);
+	const flames = car.pipes.map((p) => { const f = R.flame({ length: 1.4, radius: .12 }); f.position.set(...p); car.add(f); return f; });
+	return { car, flames };
+}
+
 // the time trial ghost: the player's body, see through, no shadows
 export function buildGhost(scene, source) {
 	const ghost = source.clone(true);

@@ -24,6 +24,10 @@ describe('stepper', () => {
 		expect(seen.includes(1)).toBe(true);
 		expect(seen.at(-1)).toBe(1);
 	});
+	it('online a slow picture is caught up in full, so the car keeps to the shared clock', () => {
+		const { st, seen } = counter(); st.most = 180;
+		st.advance(0); st.advance(1000); expect(seen.length).toBe(120);
+	});
 	it('after a pause it carries on without catching up', () => {
 		const { st, seen } = counter();
 		st.advance(0); st.advance(500); const n = seen.length;
